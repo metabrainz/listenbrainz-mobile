@@ -21,8 +21,8 @@ android {
 
     val versionMap = mapOf(
         major to 2,
-        minor to 15,
-        patch to 3,
+        minor to 16,
+        patch to 0,
         build to 0
     )
     fun versionCode() = versionMap[major]!! * 10000 + versionMap[minor]!! * 100 + versionMap[patch]!! * 10 + versionMap[build]!! * 1
