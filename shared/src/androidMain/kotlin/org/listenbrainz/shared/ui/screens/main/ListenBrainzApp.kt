@@ -36,11 +36,14 @@ import org.listenbrainz.shared.model.UiMode
 import org.listenbrainz.shared.navigation.NavigationItem
 import org.listenbrainz.shared.ui.App
 import org.listenbrainz.shared.viewmodel.DashBoardViewModel
+import org.listenbrainz.shared.viewmodel.ListeningAppsViewModel
 
 @Composable
 fun ListenBrainzApp(
     dashBoardViewModel: DashBoardViewModel = koinViewModel(),
-    appUpdatesViewModel: AppUpdatesViewModel = koinViewModel()
+    appUpdatesViewModel: AppUpdatesViewModel = koinViewModel(),
+    // Activity scoped as MainActivity loads listening apps into this instance
+    listeningAppsViewModel: ListeningAppsViewModel = koinViewModel()
 ) {
     val activity = checkNotNull(LocalContext.current.getActivity())
 
@@ -82,6 +85,7 @@ fun ListenBrainzApp(
                 entry<NavigationItem.OnboardingScreens.ListeningAppScreen> {
                     ListeningAppSelectionScreen(
                         dashBoardViewModel = dashBoardViewModel,
+                        listeningAppsViewModel = listeningAppsViewModel,
                         onClickNext = {
                             navigator.onboarding.next()
                         }
