@@ -1,6 +1,7 @@
 import com.codingfeline.buildkonfig.compiler.FieldSpec
 import com.codingfeline.buildkonfig.gradle.TargetConfigDsl
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.konan.target.HostManager
 import java.io.FileInputStream
 import java.util.Properties
 
@@ -111,12 +112,10 @@ kotlin {
 
     // Linking the framework needs a full Xcode install
     val invokedByXcode = providers.environmentVariable("SDK_NAME").isPresent
-    val xcodeSelected = runCatching {
-        providers.exec {
-            commandLine("xcode-select", "-p")
-            isIgnoreExitValue = true
-        }.standardOutput.asText.get().contains("Xcode.app")
-    }.getOrDefault(false)
+    val xcodeSelected = HostManager.hostIsMac && providers.exec {
+        commandLine("xcode-select", "-p")
+        isIgnoreExitValue = true
+    }.standardOutput.asText.get().contains("Xcode.app")
 
     listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
         if (invokedByXcode || xcodeSelected) {
