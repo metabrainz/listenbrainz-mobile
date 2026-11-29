@@ -96,10 +96,6 @@ android {
         resValues = true
     }
 
-    composeCompiler {
-        version = libs.versions.compose.get()
-    }
-
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
@@ -147,9 +143,6 @@ dependencies {
     implementation(libs.ktorfit.lib)
 
     // Compose
-    val composeBom = platform(libs.androidx.compose.bom)
-    implementation(composeBom)
-    implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.activity.compose)
 
     // Dependency Injection - Koin

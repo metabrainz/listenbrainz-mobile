@@ -144,14 +144,14 @@ kotlin {
                 api(libs.kotlinx.coroutines.core)
 
                 // Compose Multiplatform UI
-                implementation(libs.compose.ui)
-                implementation(libs.compose.runtime)
-                implementation(libs.compose.foundation)
+                api(libs.compose.ui)
+                api(libs.compose.runtime)
+                api(libs.compose.foundation)
                 api(libs.compose.resources)
                 implementation(libs.compose.ui.tooling.preview)
-                implementation(libs.compose.material)
-                implementation(libs.compose.material3)
-                implementation(libs.compose.material.icons.extended)
+                api(libs.compose.material)
+                api(libs.compose.material3)
+                api(libs.compose.material.icons.extended)
                 implementation(libs.compose.shimmer)
                 implementation(libs.vico.compose)
                 // datastore
@@ -230,15 +230,6 @@ kotlin {
                 }
                 implementation(libs.androidx.paging.runtime)
                 implementation(libs.androidx.startup.runtime)
-                // Android UI, until it moves to commonMain
-                implementation(project.dependencies.platform(libs.androidx.compose.bom))
-                implementation(libs.androidx.compose.ui.graphics)
-                implementation(libs.androidx.compose.ui.util)
-                implementation(libs.androidx.compose.material)
-                implementation(libs.androidx.compose.material.icons.extended)
-                implementation(libs.androidx.compose.material3)
-                implementation(libs.androidx.compose.material3.window.size)
-                implementation(libs.androidx.compose.animation)
                 implementation(libs.androidx.activity.compose)
                 implementation(libs.androidx.lifecycle.viewmodel.compose)
                 implementation(libs.androidx.appcompat)

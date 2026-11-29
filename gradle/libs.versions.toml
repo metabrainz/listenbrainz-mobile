@@ -4,8 +4,7 @@ appUpdateKtx = "2.1.0"
 kermit = "2.2.0"
 kotlin = "2.4.21"
 koin = "4.1.1"
-compose = "1.12.1"
-composeMultiplatform = "1.12.1"
+composeMultiplatform = "1.12.2"
 composeMaterial3 = "1.9.0"
 composeMaterial3Adaptive = "1.3.0"
 composeLifecycle = "2.11.0"
@@ -21,7 +20,7 @@ work = "2.11.1"
 paging = "3.5.3"
 androidGradlePlugin = "9.4.1"
 ksp = "2.3.11"
-composeBom = "2026.09.00"
+activityCompose = "1.13.0"
 appcompat = "1.8.0"
 lifecycle = "2.10.0"
 browser = "1.8.0"
@@ -100,19 +99,7 @@ androidx-work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version
 
 androidx-startup-runtime = { module = "androidx.startup:startup-runtime", version.ref = "startup" }
 
-androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
-androidx-compose-ui = { group = "androidx.compose.ui", name = "ui" }
-androidx-compose-ui-graphics = { group = "androidx.compose.ui", name = "ui-graphics" }
-androidx-compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
-androidx-compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
-androidx-compose-ui-util = { group = "androidx.compose.ui", name = "ui-util" }
-androidx-compose-material = { group = "androidx.compose.material", name = "material" }
-androidx-compose-material-icons-extended = { group = "androidx.compose.material", name = "material-icons-extended" }
-androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
-androidx-compose-material3-window-size = { group = "androidx.compose.material3", name = "material3-window-size-class" }
-androidx-compose-animation = { group = "androidx.compose.animation", name = "animation" }
-androidx-compose-foundation = { group = "androidx.compose.foundation", name = "foundation" }
-androidx-activity-compose = { group = "androidx.activity", name = "activity-compose" }
+androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
 
 reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reorderable" }
 
@@ -147,8 +134,6 @@ androidx-arch-core-testing = { module = "androidx.arch.core:core-testing", versi
 mockito-core = { module = "org.mockito:mockito-core", version.ref = "mockito" }
 mockito-kotlin = { module = "org.mockito.kotlin:mockito-kotlin", version.ref = "mockitoKotlin" }
 androidx-test-monitor = { module = "androidx.test:monitor", version.ref = "testMonitor" }
-androidx-compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest", version.ref = "compose" }
-androidx-compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4", version.ref = "compose" }
 androidx-work-testing = { module = "androidx.work:work-testing", version.ref = "work" }
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "testRunner" }
 androidx-test-espresso-core = { module = "androidx.test.espresso:espresso-core", version.ref = "espresso" }
