@@ -129,7 +129,7 @@ kotlin {
     }
 
     ktorfit {
-        compilerPluginVersion.set(libs.versions.ktorfit.compiler)
+        compilerPluginVersion.set(libs.versions.ktorfitCompiler)
     }
 
     // Source set declarations.
@@ -212,7 +212,7 @@ kotlin {
                 // commonMain by default and will correctly pull the Android artifacts of any KMP
                 // dependencies declared in commonMain.
                 implementation(libs.androidx.datastore.preferences)
-                implementation(libs.core)
+                implementation(libs.androidx.core)
                 implementation(libs.androidx.palette.ktx)
                 implementation(libs.ktor.client.okhttp)
                 implementation(
@@ -245,7 +245,7 @@ kotlin {
         getByName("androidDeviceTest") {
             dependencies {
                 implementation(libs.androidx.test.runner)
-                implementation(libs.androidx.core)
+                implementation(libs.androidx.test.core)
                 implementation(libs.androidx.test.ext.junit)
             }
         }

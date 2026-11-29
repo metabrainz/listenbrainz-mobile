@@ -108,7 +108,7 @@ android {
     }
 
     ktorfit {
-        compilerPluginVersion.set(libs.versions.ktorfit.compiler)
+        compilerPluginVersion.set(libs.versions.ktorfitCompiler)
     }
 
     lint {
@@ -146,7 +146,6 @@ dependencies {
     implementation(libs.androidx.activity.compose)
 
     // Dependency Injection - Koin
-    implementation(platform(libs.koin.bom))
     implementation(libs.koin.core)
     implementation(libs.koin.android)
 
