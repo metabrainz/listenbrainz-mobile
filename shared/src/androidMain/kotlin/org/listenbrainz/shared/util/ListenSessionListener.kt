@@ -39,27 +39,21 @@ class ListenSessionListener(
                 .distinctUntilChanged()
                 .collectLatest { whitelist ->
                     // Unregistering callback is reactive.
-                    for (entry in activeSessions) {
-                        if (entry.key.packageName !in whitelist) {
+                    for ((key, value) in activeSessions) {
+                        if (key.packageName !in whitelist) {
                             // Unregister listen callback
-                            entry.key.unregisterCallback(entry.value!!)
+                            key.unregisterCallback(value!!)
 
                             // remove the active session.
-                            activeSessions.remove(entry.key)
-                            logger.d("### UNREGISTERED MediaController Callback for ${entry.key.packageName}.")
+                            activeSessions.remove(key)
+                            logger.d("### UNREGISTERED MediaController Callback for ${key.packageName}.")
                         }
                     }
 
                     // Registering callback is reactive.
-                    for (entry in availableSessions) {
-                        if (!activeSessions.contains(entry.key.packageName) && entry.key.packageName in whitelist) {
-                            // register listen callback
-                            entry.key.registerCallback(entry.value!!)
-
-                            // add to active sessions.
-                            activeSessions[entry.key] = entry.value!!
-                            logger.d("### REGISTERED MediaController Callback for ${entry.key.packageName}.")
-                            break
+                    for ((controller, callback) in availableSessions) {
+                        if (!activeSessions.containsKey(controller) && controller.packageName in whitelist) {
+                            registerCallback(controller, callback!!)
                         }
                     }
                 }
@@ -72,23 +66,26 @@ class ListenSessionListener(
         fun MediaController.shouldListen(): Boolean = packageName in whitelist
 
         for (controller in controllers) {
-            // BlackList
-            if (!controller.shouldListen()){
-                continue
-            }
             val callback = ListenCallback(controller.packageName)
-            activeSessions[controller] = callback
+            // Kept even when not whitelisted, so whitelisting it later can register it.
             availableSessions[controller] = callback
-            controller.registerCallback(callback)
-
-            // Force call the callback for the first time a controller is registered.
-            callback.onMetadataChanged(controller.metadata)
-            callback.onPlaybackStateChanged(controller.playbackState)
-
-            logger.d("### REGISTERED MediaController callback for ${controller.packageName}.")
+            if (controller.shouldListen()) {
+                registerCallback(controller, callback)
+            }
         }
 
         updateAppsList(controllers)
+    }
+
+    private fun registerCallback(controller: MediaController, callback: ListenCallback) {
+        activeSessions[controller] = callback
+        controller.registerCallback(callback)
+
+        // Force call the callback for the first time a controller is registered.
+        callback.onMetadataChanged(controller.metadata)
+        callback.onPlaybackStateChanged(controller.playbackState)
+
+        logger.d("### REGISTERED MediaController callback for ${controller.packageName}.")
     }
 
     private fun updateAppsList(controllers: List<MediaController>) {
