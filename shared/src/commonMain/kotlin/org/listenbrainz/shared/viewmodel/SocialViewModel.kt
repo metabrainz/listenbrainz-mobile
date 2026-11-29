@@ -3,9 +3,6 @@ package org.listenbrainz.shared.viewmodel
 import org.listenbrainz.shared.ui.components.snackbar.SnackbarMessage
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.listenbrainz.shared.model.LinkedService
 import org.listenbrainz.shared.model.Metadata
@@ -31,11 +28,7 @@ class SocialViewModel(
     private val listensRepository: ListensRepository,
     private val appPreferences: AppPreferences,
     private val ioDispatcher: CoroutineDispatcher,
-) : BaseViewModel<Unit, ResponseError, SnackbarMessage>() {
-
-    override val uiState: StateFlow<Unit> = createUiStateFlow()
-
-    override fun createUiStateFlow(): StateFlow<Unit> = MutableStateFlow(Unit).asStateFlow()
+) : MessagingViewModel<ResponseError, SnackbarMessage>() {
 
     suspend fun isCritiqueBrainzLinked(): Boolean? {
         val result = listensRepository.getLinkedServices(

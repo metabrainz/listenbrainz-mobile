@@ -14,12 +14,14 @@ import androidx.compose.material.Divider
 import androidx.compose.material.Surface
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import org.listenbrainz.shared.ui.components.snackbar.SnackbarHostArea
 import org.listenbrainz.shared.ui.theme.ListenBrainzTheme
 
 
@@ -33,33 +35,34 @@ fun BaseDialog(
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val windowSize = LocalWindowInfo.current.containerDpSize
         Surface(
-            modifier = Modifier
-                .sizeIn(
-                    maxWidth = windowSize.width - windowSize.width / 18,
-                    maxHeight = windowSize.height - 24.dp
-                )
-                .verticalScroll(rememberScrollState()),
+            modifier = Modifier.sizeIn(
+                maxWidth = windowSize.width - windowSize.width / 18,
+                maxHeight = windowSize.height - 24.dp
+            ),
             shape = ListenBrainzTheme.shapes.dialogs,
             color = ListenBrainzTheme.colorScheme.background
         ) {
-            Column {
-                Box(modifier = Modifier.fillMaxWidth().padding(ListenBrainzTheme.paddings.dialogContent)) {
-                    title(this)
+            Box {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Box(modifier = Modifier.fillMaxWidth().padding(ListenBrainzTheme.paddings.dialogContent)) {
+                        title(this)
+                    }
+
+                    Divider(color = ListenBrainzTheme.colorScheme.hint)
+
+                    Column(modifier = Modifier.fillMaxWidth().padding(ListenBrainzTheme.paddings.dialogContent)) {
+                        content(this)
+                    }
+
+                    Divider(color = ListenBrainzTheme.colorScheme.hint)
+
+                    Box(modifier = Modifier.fillMaxWidth().padding(ListenBrainzTheme.paddings.dialogContent)) {
+                        footer(this)
+                    }
                 }
-                
-                Divider(color = ListenBrainzTheme.colorScheme.hint)
-                
-                Column(modifier = Modifier.fillMaxWidth().padding(ListenBrainzTheme.paddings.dialogContent)) {
-                    content(this)
-                }
-                
-                Divider(color = ListenBrainzTheme.colorScheme.hint)
-    
-                Box(modifier = Modifier.fillMaxWidth().padding(ListenBrainzTheme.paddings.dialogContent)) {
-                    footer(this)
-                }
+
+                SnackbarHostArea(Modifier.align(Alignment.BottomCenter))
             }
-            
         }
     }
 }

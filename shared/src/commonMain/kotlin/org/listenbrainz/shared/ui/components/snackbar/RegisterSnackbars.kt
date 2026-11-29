@@ -4,7 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
-import org.listenbrainz.shared.viewmodel.BaseViewModel
+import org.listenbrainz.shared.viewmodel.MessagingViewModel
 
 /**
  * Shows this view model's error and success messages while in composition. When registered in
@@ -13,7 +13,7 @@ import org.listenbrainz.shared.viewmodel.BaseViewModel
  * @param successAction Action to show with a success message, or null for none.
  */
 @Composable
-fun <E : SnackbarMessage, S : SnackbarMessage> BaseViewModel<*, E, S>.RegisterSnackbars(
+fun <E : SnackbarMessage, S : SnackbarMessage> MessagingViewModel<E, S>.RegisterSnackbars(
     errorAction: (E) -> SnackbarAction? = { null },
     successAction: (S) -> SnackbarAction? = { null },
 ) {

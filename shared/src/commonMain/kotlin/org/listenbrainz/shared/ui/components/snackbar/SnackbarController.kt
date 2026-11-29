@@ -20,6 +20,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.filterNotNull
@@ -75,6 +76,9 @@ fun rememberSnackbarController(): SnackbarController {
 /** Area where [LocalSnackbarController] shows snackbars while this is the topmost one composed.*/
 @Composable
 fun SnackbarHostArea(modifier: Modifier = Modifier) {
+    // Previews have no controller, and nothing to show.
+    if (LocalInspectionMode.current) return
+
     val controller = LocalSnackbarController.current
     val hostState = remember { SnackbarHostState() }
 

@@ -2,9 +2,6 @@ package org.listenbrainz.shared.viewmodel
 
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.listenbrainz.shared.model.ResponseError
@@ -15,11 +12,7 @@ import org.listenbrainz.shared.ui.components.snackbar.SnackbarMessage
 class PlaybackViewModel(
     private val remotePlaybackHandler: RemotePlaybackHandler,
     private val ioDispatcher: CoroutineDispatcher,
-) : BaseViewModel<Unit, ResponseError, SnackbarMessage>() {
-
-    override val uiState: StateFlow<Unit> = createUiStateFlow()
-
-    override fun createUiStateFlow(): StateFlow<Unit> = MutableStateFlow(Unit).asStateFlow()
+) : MessagingViewModel<ResponseError, SnackbarMessage>() {
 
     /** Plays on Spotify when the track has a Spotify ID, otherwise on YouTube Music.*/
     fun playListen(trackMetadata: TrackMetadata) {
