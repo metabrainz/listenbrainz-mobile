@@ -1,16 +1,16 @@
 <h1 align="center">
   <br>
-  <a href="https://github.com/metabrainz/listenbrainz-android/archive/master.zip"><img src="https://github.com/metabrainz/metabrainz-logos/blob/master/logos/ListenBrainz/SVG/ListenBrainz_logo.svg" alt="ListenBrainz Android"></a>
+  <a href="https://github.com/metabrainz/listenbrainz-mobile/archive/main.zip"><img src="https://github.com/metabrainz/metabrainz-logos/blob/master/logos/ListenBrainz/SVG/ListenBrainz_logo.svg" alt="ListenBrainz"></a>
 </h1>
 
-<h4 align="center">ListenBrainz Android</h4>
+<h4 align="center">ListenBrainz for Android and iOS</h4>
 
 <p align="center">
-    <a href="https://github.com/metabrainz/listenbrainz-android/commits/master">
-    <img src="https://img.shields.io/github/last-commit/metabrainz/listenbrainz-android.svg?style=flat-square&logo=github&logoColor=white"
+    <a href="https://github.com/metabrainz/listenbrainz-mobile/commits/main">
+    <img src="https://img.shields.io/github/last-commit/metabrainz/listenbrainz-mobile.svg?style=flat-square&logo=github&logoColor=white"
          alt="GitHub last commit"></a>
-    <a href="https://github.com/metabrainz/listenbrainz-android/pulls">
-    <img src="https://img.shields.io/github/issues-pr-raw/metabrainz/listenbrainz-android.svg?style=flat-square&logo=github&logoColor=white"
+    <a href="https://github.com/metabrainz/listenbrainz-mobile/pulls">
+    <img src="https://img.shields.io/github/issues-pr-raw/metabrainz/listenbrainz-mobile.svg?style=flat-square&logo=github&logoColor=white"
          alt="GitHub pull requests"></a>
     <img src="https://PlayBadges.pavi2410.me/badge/downloads?id=org.listenbrainz.android">
 </p>
@@ -34,21 +34,37 @@ We're completely open-source and publish our data as open data.
 
 ## About ListenBrainz?
 ListenBrainz is operated by the MetaBrainz Foundation which has a long-standing history of curating, protecting and making music data available to the public. MetaBrainz commits itself to safe-guarding the ListenBrainz data indefinitely.
-The data collected by the ListenBrainz Android app, such as your listening history, is sent to the ListenBrainz server, where it is stored and aggregated. The server uses this data to generate personalized music recommendations based on your listening habits and preferences.
+The data collected by the ListenBrainz app, such as your listening history, is sent to the ListenBrainz server, where it is stored and aggregated. The server uses this data to generate personalized music recommendations based on your listening habits and preferences.
 
-When you use the ListenBrainz Android app, you need to create an account with ListenBrainz, and your listening history will be associated with this account. This data is not kept on the device but is transmitted to the ListenBrainz server. The data collected is used to improve the recommendations and is accessible to other users.
+When you use the ListenBrainz app, you need to create an account with ListenBrainz, and your listening history will be associated with this account. This data is not kept on the device but is transmitted to the ListenBrainz server. The data collected is used to improve the recommendations and is accessible to other users.
 
 ## Development
 	    
-* Prerequisite: Latest version of the Android Studio and SDKs on your pc.
+The app is built with [Kotlin Multiplatform](https://kotlinlang.org/docs/multiplatform.html) and [Compose Multiplatform](https://www.jetbrains.com/compose-multiplatform/), sharing code and UI across platforms.
+
+### Project structure
+
+* `shared` - Common code and UI (`commonMain`) with platform-specific implementations (`androidMain`, `iosMain`).
+* `androidApp` - Android application entry point.
+* `iosApp` - iOS application entry point (Xcode project).
+
+### Prerequisites
+
+* JDK 21 or later.
+* Latest [Android Studio](https://developer.android.com/studio) or [IntelliJ IDEA](https://www.jetbrains.com/idea/) with the Kotlin Multiplatform plugin.
+* For iOS: a Mac with the latest [Xcode](https://developer.apple.com/xcode/).
+
+### Building
+
 * Clone this repository.
-* Use the `gradlew build` command to build the project directly or use the IDE to run the project to your phone or the emulator.
+* **Android:** run `./gradlew :androidApp:assembleDebug`, or run the `androidApp` configuration from the IDE on a device or emulator.
+* **iOS:** open `iosApp/iosApp.xcodeproj` in Xcode and run it on a device or simulator, or use the `iosApp` run configuration from the IDE.
 
 ## Downloading
 
-* [Google Play Store](https://play.google.com/store/apps/details?id=org.listenbrainz.android)
+* **Android:** [Google Play Store](https://play.google.com/store/apps/details?id=org.listenbrainz.android)
 
-## Certificate fingerprints
+## Android certificate fingerprints
 - SHA1: `6D:0E:F9:04:F0:DC:B8:3B:3B:D9:00:25:AA:25:A2:85:1E:0E:04:48`
 - SHA256: `51:B0:14:11:17:BF:7F:8C:C8:94:6C:89:E6:16:9E:23:A5:FB:2A:74:05:A3:39:0A:E5:57:61:19:60:8B:4E:24`
 	    
@@ -64,7 +80,7 @@ Got **something interesting** you'd like to **ask or share**? Start a discussion
 	    
 ## Issues
 	  
-If you think you have found a bug or want to suggest a new feature, please report it on [GitHub issues](https://github.com/metabrainz/listenbrainz-android/issues).
+If you think you have found a bug or want to suggest a new feature, please report it on [GitHub issues](https://github.com/metabrainz/listenbrainz-mobile/issues).
 The app is under active development and some new features are planned.
 	    
 ## Support
