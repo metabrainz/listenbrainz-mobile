@@ -25,3 +25,6 @@ gradle/gradle-daemon-jvm.properties
 iosApp/Configuration/Local.xcconfig
 xcuserdata/
 DerivedData/
+
+# Generated from the Android launcher icon by iosApp/scripts/GenerateAppIcon.swift
+iosApp/iosApp/Assets.xcassets/AppIcon.appiconset/AppIcon.png

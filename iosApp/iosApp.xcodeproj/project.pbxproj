@@ -75,6 +75,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = AA00000000000000000000E2 /* Build configuration list for PBXNativeTarget "iosApp" */;
 			buildPhases = (
+				AA00000000000000000000F3 /* Generate App Icon */,
 				AA00000000000000000000F0 /* Compile Kotlin Framework */,
 				AA00000000000000000000F1 /* Sources */,
 				AA00000000000000000000B0 /* Frameworks */,
@@ -134,6 +135,28 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		AA00000000000000000000F3 /* Generate App Icon */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/scripts/GenerateAppIcon.swift",
+				"$(SRCROOT)/../androidApp/src/main/res/drawable/ic_launcher_foreground.xml",
+				"$(SRCROOT)/../androidApp/src/main/res/values/ic_launcher_background.xml",
+			);
+			name = "Generate App Icon";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(SRCROOT)/iosApp/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "env -u SDKROOT xcrun --sdk macosx swift \"$SCRIPT_INPUT_FILE_0\" \"$SCRIPT_INPUT_FILE_1\" \"$SCRIPT_INPUT_FILE_2\" \"$SCRIPT_OUTPUT_FILE_0\"\n";
+		};
 		AA00000000000000000000F0 /* Compile Kotlin Framework */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
