@@ -271,42 +271,42 @@ fun ListensScreen(
                     val listenedAt = metadata.listenedAt
                     val msid = metadata.trackMetadata?.additionalInfo?.recordingMsid
 
-                ListenCardSmallDefault(
-                    modifier = modifier
-                        .zIndex(0f)
-                        .padding(
-                            horizontal = ListenBrainzTheme.paddings.horizontal,
-                            vertical = ListenBrainzTheme.paddings.lazyListAdjacent
-                        )
-                        .optionalSharedElement(
-                            sharedTransitionScope = this@SharedTransitionScope,
-                            animatedVisibilityScope = this,
-                            key = listen.sharedTransitionId
+                    ListenCardSmallDefault(
+                        modifier = modifier
+                            .zIndex(0f)
+                            .padding(
+                                horizontal = ListenBrainzTheme.paddings.horizontal,
+                                vertical = ListenBrainzTheme.paddings.lazyListAdjacent
+                            )
+                            .optionalSharedElement(
+                                sharedTransitionScope = this@SharedTransitionScope,
+                                animatedVisibilityScope = this,
+                                key = listen.sharedTransitionId
+                            ),
+                        metadata = metadata,
+                        coverArtUrl = getCoverArtUrl(
+                            caaReleaseMbid = listen.trackMetadata?.mbidMapping?.caaReleaseMbid,
+                            caaId = listen.trackMetadata?.mbidMapping?.caaId
                         ),
-                    metadata = metadata,
-                    coverArtUrl = getCoverArtUrl(
-                        caaReleaseMbid = listen.trackMetadata?.mbidMapping?.caaReleaseMbid,
-                        caaId = listen.trackMetadata?.mbidMapping?.caaId
-                    ),
-                    onDelete = {
-                        if (listenedAt != null && msid != null) {
-                            viewModel.deleteListen(metadata)
-                        } else {
-                            scope.launch {
-                                snackbarState.showSnackbar(cannotDeleteMsg)
+                        onDelete = {
+                            if (listenedAt != null && msid != null) {
+                                viewModel.deleteListen(metadata)
+                            } else {
+                                scope.launch {
+                                    snackbarState.showSnackbar(cannotDeleteMsg)
+                                }
                             }
-                        }
-                    },
-                    onDropdownError = { error ->
-                        snackbarState.showSnackbar(error.toast)
-                    },
-                    onDropdownSuccess = { message ->
-                        snackbarState.showSnackbar(message)
-                    },
-                    goToArtistPage = goToArtistPage,
-                    onClick = {},
-                )
-            }
+                        },
+                        onDropdownError = { error ->
+                            snackbarState.showSnackbar(error.toast)
+                        },
+                        onDropdownSuccess = { message ->
+                            snackbarState.showSnackbar(message)
+                        },
+                        goToArtistPage = goToArtistPage,
+                        onClick = {},
+                    )
+                }
 
                 @Composable
                 fun RecentListensText(modifier: Modifier = Modifier) {
@@ -382,13 +382,13 @@ fun ListensScreen(
                                     Spacer(modifier = Modifier.height(2.dp))
                                     ShimmerListensItem(
                                         shimmerInstance,
-                                        modifier = Modifier.onSizeChanged{
+                                        modifier = Modifier.onSizeChanged {
                                             height = it.height
                                         }
                                     )
                                     Spacer(modifier = Modifier.height(12.dp))
                                 }
-                                items(count, contentType = {"shimmer"}) {
+                                items(count, contentType = { "shimmer" }) {
                                     ShimmerListensItem(shimmerInstance)
                                     Spacer(modifier = Modifier.height(12.dp))
                                 }
@@ -397,10 +397,7 @@ fun ListensScreen(
                                     count = listensPagingItems.itemCount,
                                     contentType = { "listen" }
                                 ) { index ->
-                                    val listen = listensPagingItems[index]
-                                    if (listen != null) {
-                                        ListenCardItem(listen = listen)
-                                    }
+                                    ListenCardItem(listen = listensPagingItems[index] ?: return@items)
                                 }
                             }
                             item(
@@ -528,15 +525,12 @@ fun ListensScreen(
                             items(
                                 count = listensPagingItems.itemCount.coerceAtMost(previewListenCount),
                                 key = listensPagingItems.itemKey { listen ->
-                                    listen.sharedTransitionId.takeIf { it.isNotEmpty() } ?: Uuid.random().toString()
+                                    listen.sharedTransitionId.takeIf { it.isNotEmpty() }
+                                        ?: Uuid.random().toString()
                                 },
                                 contentType = { "listen" }
                             ) { index ->
-                                listensPagingItems[index]?.let {
-                                    ListenCardItem(
-                                        listen = it
-                                    )
-                                }
+                                ListenCardItem(listen = listensPagingItems[index] ?: return@items)
                             }
                         }
 
@@ -652,7 +646,7 @@ fun ListensScreen(
                         }
 
                         if (!uiState.listensTabUiState.similarUsers.isNullOrEmpty()) {
-                            uiState.listensTabUiState.similarUsers?.let { similarUsers->
+                            uiState.listensTabUiState.similarUsers.let { similarUsers ->
                                 item {
                                     Text(
                                         modifier = Modifier
@@ -746,7 +740,7 @@ private fun BuildSimilarArtists(similarArtists: List<Artist>, onArtistClick: (St
                     append("You both listen to ")
                 }
                 topSimilarArtists.forEachIndexed { index, artist ->
-                    artist.artistMbid?.let{
+                    artist.artistMbid?.let {
                         pushStringAnnotation(tag = "ARTIST", annotation = it)
                     }
                     withStyle(style = SpanStyle(color = lb_purple_night)) {
@@ -781,7 +775,10 @@ private fun BuildSimilarArtists(similarArtists: List<Artist>, onArtistClick: (St
             Text(
                 "You have no common artists",
                 fontSize = 14.sp,
-                modifier = Modifier.padding(start = ListenBrainzTheme.paddings.horizontal, bottom = 8.dp),
+                modifier = Modifier.padding(
+                    start = ListenBrainzTheme.paddings.horizontal,
+                    bottom = 8.dp
+                ),
             )
         }
 
@@ -791,7 +788,7 @@ private fun BuildSimilarArtists(similarArtists: List<Artist>, onArtistClick: (St
                     append("You both listen to ")
                 }
                 similarArtists.forEachIndexed { index, artist ->
-                    artist.artistMbid?.let{
+                    artist.artistMbid?.let {
                         pushStringAnnotation(tag = "ARTIST", annotation = it)
                     }
                     withStyle(style = SpanStyle(color = lb_purple_night)) {
@@ -1054,7 +1051,7 @@ private fun FollowersCard(
     shimmer: Shimmer,
     isRefreshing: Boolean = false
 ) {
-    Column(modifier = Modifier.padding(horizontal =  ListenBrainzTheme.paddings.horizontal)) {
+    Column(modifier = Modifier.padding(horizontal = ListenBrainzTheme.paddings.horizontal)) {
         Text(
             modifier = Modifier.headerTextVerticalPadding(),
             text = if (followersState) "Followers" else "Followings",
@@ -1191,7 +1188,7 @@ private fun FollowersCard(
 @Composable
 fun ShimmerListensItem(
     shimmer: Shimmer,
-    modifier:Modifier = Modifier
+    modifier: Modifier = Modifier
 ) {
     Row(
         modifier = modifier
