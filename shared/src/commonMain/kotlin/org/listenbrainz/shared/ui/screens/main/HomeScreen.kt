@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material.BackdropValue
 import androidx.compose.material.ExperimentalMaterialApi
@@ -126,7 +125,6 @@ fun HomeScreen(
 //            if (isGrantedPerms == PermissionStatus.GRANTED.name) {
             if (navOrder != null) {
                 ListeningNowBackDropScreen(
-                    modifier = Modifier.then(if (!isLandScape && !isListeningNowOpenedInConcealedState) Modifier.navigationBarsPadding() else Modifier),
                     backdropScaffoldState = backdropScaffoldState,
                     paddingValues = it,
                     isLandscape = isLandScape,

@@ -66,14 +66,12 @@ fun ListeningNowBackDropScreen(
         }
     }
 
-    /** 56.dp is default bottom navigation height */
-    val headerHeight by animateDpAsState(
-        targetValue = if (isLandscape) 0.dp else
-            if (!listeningNowUIState.isListeningNow)
-                56.dp
-            else
-                56.dp + ListenBrainzTheme.sizes.frontLayerPeekHeight
+    val peekHeight by animateDpAsState(
+        targetValue = if (isLandscape || !listeningNowUIState.isListeningNow) 0.dp
+        else ListenBrainzTheme.sizes.frontLayerPeekHeight
     )
+    // The header sits beneath the bottom bar, so the back layer ends where the bar begins.
+    val headerHeight = paddingValues.calculateBottomPadding() + peekHeight
     BackdropScaffold(
         modifier = modifier.padding(top = paddingValues.calculateTopPadding()),
         frontLayerShape = RectangleShape,
