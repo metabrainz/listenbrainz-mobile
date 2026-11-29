@@ -41,7 +41,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import org.listenbrainz.shared.model.search.SearchUiState
-import org.listenbrainz.shared.ui.components.ErrorBar
 import org.listenbrainz.shared.ui.theme.ListenBrainzTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -57,7 +56,6 @@ fun SearchScreen(
         keyboardController?.hide()
     },
     placeholderText: String,
-    onErrorShown: () -> Unit,
     focusRequester: FocusRequester = remember { FocusRequester() },
     focusManager: FocusManager = LocalFocusManager.current,
     window: WindowInfo = LocalWindowInfo.current,
@@ -140,9 +138,6 @@ fun SearchScreen(
                     }
                 }
         ) {
-
-            // Error bar for showing errors
-            ErrorBar(uiState.error, onErrorShown)
 
             // Main Content
             content()

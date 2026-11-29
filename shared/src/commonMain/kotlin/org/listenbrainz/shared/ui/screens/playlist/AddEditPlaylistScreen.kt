@@ -1,5 +1,7 @@
 package org.listenbrainz.shared.ui.screens.playlist
 
+import org.listenbrainz.shared.ui.components.snackbar.SnackbarHostArea
+import org.listenbrainz.shared.ui.components.snackbar.RegisterSnackbars
 import androidx.compose.ui.tooling.preview.AndroidUiModes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Canvas
@@ -41,7 +43,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SheetState
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -64,7 +65,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.koin.compose.viewmodel.koinViewModel
 import kotlinx.coroutines.launch
-import org.listenbrainz.shared.ui.components.ErrorBar
 import org.listenbrainz.shared.ui.components.LoadingAnimation
 import org.listenbrainz.shared.ui.screens.feed.RetryButton
 import org.listenbrainz.shared.util.showToast
@@ -97,6 +97,7 @@ fun CreateEditPlaylistScreen(
     }
 
     if (isVisible) {
+        viewModel.RegisterSnackbars()
         LaunchedEffect(Unit) {
             viewModel.getInitialDataInCreatePlaylistScreen(mbid)
         }
@@ -108,65 +109,65 @@ fun CreateEditPlaylistScreen(
                 onDismissRequest = dismissWithAnimation,
                 sheetState = sheetState
             ) {
-                AnimatedContent(uiState.createEditScreenUIState.isLoading) { isLoading ->
-                    if (!isLoading) {
-                        if (uiState.createEditScreenUIState.playlistData != null || uiState.createEditScreenUIState.playlistMBID == null)
-                            CreateEditPlaylistScreenBase(
-                                collaborators = uiState.createEditScreenUIState.collaboratorSelected,
-                                onCollaboratorAdded = {
-                                    viewModel.editPlaylistScreenData(
-                                        collaborators = uiState.createEditScreenUIState.collaboratorSelected + it
-                                    )
-                                },
-                                onSave = {
-                                    viewModel.saveNewOrEditedPlaylist {
-                                        showToast(it)
+                Box {
+                    AnimatedContent(uiState.createEditScreenUIState.isLoading) { isLoading ->
+                        if (!isLoading) {
+                            if (uiState.createEditScreenUIState.playlistData != null || uiState.createEditScreenUIState.playlistMBID == null)
+                                CreateEditPlaylistScreenBase(
+                                    collaborators = uiState.createEditScreenUIState.collaboratorSelected,
+                                    onCollaboratorAdded = {
+                                        viewModel.editPlaylistScreenData(
+                                            collaborators = uiState.createEditScreenUIState.collaboratorSelected + it
+                                        )
+                                    },
+                                    onSave = {
+                                        viewModel.saveNewOrEditedPlaylist {
+                                            showToast(it)
+                                            dismissWithAnimation()
+                                        }
+                                    },
+                                    uiState = uiState.createEditScreenUIState,
+                                    onCollaboratorRemove = { user ->
+                                        viewModel.editPlaylistScreenData(
+                                            collaborators = uiState.createEditScreenUIState.collaboratorSelected.filter { it != user }
+                                        )
+                                    },
+                                    onNameChange = {
+                                        viewModel.editPlaylistScreenData(name = it)
+                                    },
+                                    onDescriptionChange = {
+                                        viewModel.editPlaylistScreenData(description = it)
+                                    },
+                                    onVisibilityChange = {
+                                        viewModel.editPlaylistScreenData(isPublic = it)
+                                    },
+                                    onCancel = {
                                         dismissWithAnimation()
+                                    },
+                                    onUsernameQueryChange = {
+                                        viewModel.queryCollaborators(it)
                                     }
-                                },
-                                uiState = uiState.createEditScreenUIState,
-                                onCollaboratorRemove = { user ->
-                                    viewModel.editPlaylistScreenData(
-                                        collaborators = uiState.createEditScreenUIState.collaboratorSelected.filter { it != user }
-                                    )
-                                },
-                                onNameChange = {
-                                    viewModel.editPlaylistScreenData(name = it)
-                                },
-                                onDescriptionChange = {
-                                    viewModel.editPlaylistScreenData(description = it)
-                                },
-                                onVisibilityChange = {
-                                    viewModel.editPlaylistScreenData(isPublic = it)
-                                },
-                                onCancel = {
-                                    dismissWithAnimation()
-                                },
-                                onUsernameQueryChange = {
-                                    viewModel.queryCollaborators(it)
-                                }
-                            )
-                        else {
-                            Box(modifier = Modifier.fillMaxSize()) {
-                                RetryButton(
-                                    modifier = Modifier.align(Alignment.Center)
-                                ) {
-                                    viewModel.getInitialDataInCreatePlaylistScreen(mbid)
+                                )
+                            else {
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    RetryButton(
+                                        modifier = Modifier.align(Alignment.Center)
+                                    ) {
+                                        viewModel.getInitialDataInCreatePlaylistScreen(mbid)
+                                    }
                                 }
                             }
-                        }
-                    } else {
-                        Box(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            LoadingAnimation()
+                        } else {
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                LoadingAnimation()
+                            }
                         }
                     }
+                    SnackbarHostArea(Modifier.align(Alignment.BottomCenter))
                 }
-            }
-            ErrorBar(uiState.error) {
-                viewModel.clearErrorFlow()
             }
         }
     }

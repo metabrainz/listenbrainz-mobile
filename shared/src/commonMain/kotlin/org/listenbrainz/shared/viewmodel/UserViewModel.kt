@@ -1,5 +1,7 @@
 package org.listenbrainz.shared.viewmodel
 
+import org.listenbrainz.shared.ui.components.snackbar.SnackbarMessage
+import org.listenbrainz.shared.model.ResponseError
 import androidx.lifecycle.viewModelScope
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
@@ -49,7 +51,7 @@ class UserViewModel(
     private val socialRepository: SocialRepository,
     private val playlistDataRepository: PlaylistDataRepository,
     val ioDispatcher: CoroutineDispatcher,
-) : BaseViewModel<ProfileUiState>() {
+) : BaseViewModel<ProfileUiState, ResponseError, SnackbarMessage>() {
 
     private val loggedInUser = appPreferences
         .username

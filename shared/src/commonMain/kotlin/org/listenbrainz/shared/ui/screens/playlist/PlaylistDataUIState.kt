@@ -1,7 +1,5 @@
 package org.listenbrainz.shared.ui.screens.playlist
 
-import org.jetbrains.compose.resources.StringResource
-import org.listenbrainz.shared.model.ResponseError
 import org.listenbrainz.shared.model.User
 import org.listenbrainz.shared.model.playlist.PlaylistData
 import org.listenbrainz.shared.model.recordingSearch.RecordingData
@@ -9,9 +7,7 @@ import org.listenbrainz.shared.model.recordingSearch.RecordingData
 data class PlaylistDataUIState(
     val isLoading: Boolean = false,
     val createEditScreenUIState: CreateEditScreenUIState = CreateEditScreenUIState(),
-    val playlistDetailUIState: PlaylistDetailUIState = PlaylistDetailUIState(),
-    val error: ResponseError? = null,
-    val successMsg: StringResource? = null
+    val playlistDetailUIState: PlaylistDetailUIState = PlaylistDetailUIState()
 )
 
 data class CreateEditScreenUIState(

@@ -1,5 +1,7 @@
 package org.listenbrainz.shared.ui.screens.playlist
 
+import org.listenbrainz.shared.ui.components.snackbar.SnackbarHostArea
+import org.listenbrainz.shared.ui.components.snackbar.RegisterSnackbars
 import androidx.compose.ui.tooling.preview.AndroidUiModes
 import org.listenbrainz.shared.resources.Res
 import org.listenbrainz.shared.resources.add_track_to_playlist
@@ -34,7 +36,6 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import kotlinx.coroutines.launch
 import org.listenbrainz.shared.model.Metadata
 import org.listenbrainz.shared.model.userPlaylist.UserPlaylist
-import org.listenbrainz.shared.ui.components.ErrorBar
 import org.listenbrainz.shared.ui.components.LoadingAnimation
 import org.listenbrainz.shared.util.showToast
 import org.listenbrainz.shared.ui.theme.ListenBrainzTheme
@@ -45,7 +46,6 @@ import org.listenbrainz.shared.viewmodel.PlaylistDataViewModel
 @Composable
 fun SelectPlaylist(
     modifier: Modifier = Modifier,
-    isSheetVisible: Boolean,
     viewModel: PlaylistDataViewModel = koinViewModel(),
     trackMetadata: Metadata,
     onCreateNewPlaylist: () -> Unit,
@@ -53,7 +53,6 @@ fun SelectPlaylist(
 ) {
     val scope = rememberCoroutineScope()
     val userPlaylistData = viewModel.userPlaylistPager.collectAsLazyPagingItems()
-    val uiState by viewModel.uiState.collectAsState()
     val collabPlaylistData = viewModel.collabPlaylistPager.collectAsLazyPagingItems()
     val isRefreshing = remember(
         userPlaylistData.loadState.refresh,
@@ -79,59 +78,55 @@ fun SelectPlaylist(
         }
     }
 
-    LaunchedEffect(isSheetVisible) {
+    viewModel.RegisterSnackbars()
+
+    LaunchedEffect(Unit) {
         userPlaylistData.refresh()
         collabPlaylistData.refresh()
     }
 
-    if (isSheetVisible) {
-        ModalBottomSheet(
-            modifier = Modifier.statusBarsPadding(),
-            onDismissRequest = dismissWithAnimation,
-            sheetState = sheetState,
-            containerColor = ListenBrainzTheme.colorScheme.background
-        ) {
-            Box(modifier = modifier.fillMaxSize()) {
-                SelectPlaylistBase(
-                    modifier = Modifier,
-                    songName = trackMetadata.trackMetadata?.trackName ?: "",
-                    onSelect = { playlist ->
-                        viewModel.addTrackToPlaylistFromSelectPlaylist(
-                            trackMetadata,
-                            playlist.getPlaylistMBID()
-                        ) {
-                            dismissWithAnimation()
-                            showToast("Track added to playlist")
-                        }
-                    },
-                    onCreateNewPlaylist = onCreateNewPlaylist,
-                    getUserPlaylist = userPlaylistData::get,
-                    getCollabPlaylist = collabPlaylistData::get,
-                    userPlaylistDataSize = userPlaylistData.itemCount,
-                    collabPlaylistDataSize = collabPlaylistData.itemCount,
-                    isRefreshing = isRefreshing,
-                    pullRefreshState = pullRefreshState,
-                )
-
-                Column {
-                    ErrorBar(uiState.error) {
-                        viewModel.clearErrorFlow()
+    ModalBottomSheet(
+        modifier = Modifier.statusBarsPadding(),
+        onDismissRequest = dismissWithAnimation,
+        sheetState = sheetState,
+        containerColor = ListenBrainzTheme.colorScheme.background
+    ) {
+        Box(modifier = modifier.fillMaxSize()) {
+            SelectPlaylistBase(
+                modifier = Modifier,
+                songName = trackMetadata.trackMetadata?.trackName ?: "",
+                onSelect = { playlist ->
+                    viewModel.addTrackToPlaylistFromSelectPlaylist(
+                        trackMetadata,
+                        playlist.getPlaylistMBID()
+                    ) {
+                        dismissWithAnimation()
+                        showToast("Track added to playlist")
                     }
+                },
+                onCreateNewPlaylist = onCreateNewPlaylist,
+                getUserPlaylist = userPlaylistData::get,
+                getCollabPlaylist = collabPlaylistData::get,
+                userPlaylistDataSize = userPlaylistData.itemCount,
+                collabPlaylistDataSize = collabPlaylistData.itemCount,
+                isRefreshing = isRefreshing,
+                pullRefreshState = pullRefreshState,
+            )
 
-                    if (isAddingTrack) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(ListenBrainzTheme.colorScheme.background.copy(alpha = 0.75f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            LoadingAnimation()
-                        }
-                    }
+            if (isAddingTrack) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(ListenBrainzTheme.colorScheme.background.copy(alpha = 0.75f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    LoadingAnimation()
                 }
             }
 
+            SnackbarHostArea(Modifier.align(Alignment.BottomCenter))
         }
+
     }
 }
 

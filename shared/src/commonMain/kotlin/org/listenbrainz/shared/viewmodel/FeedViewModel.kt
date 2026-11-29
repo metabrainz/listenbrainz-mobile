@@ -1,5 +1,6 @@
 package org.listenbrainz.shared.viewmodel
 
+import org.listenbrainz.shared.ui.components.snackbar.SnackbarMessage
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.lifecycle.viewModelScope
@@ -8,17 +9,11 @@ import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -31,7 +26,6 @@ import org.listenbrainz.shared.model.feed.FeedEventVisibilityData
 import org.listenbrainz.shared.repository.AppPreferences
 import org.listenbrainz.shared.repository.feed.FeedRepository
 import org.listenbrainz.shared.repository.listens.ListensRepository
-import org.listenbrainz.shared.repository.remoteplayer.RemotePlaybackHandler
 import org.listenbrainz.shared.repository.social.SocialRepository
 import org.listenbrainz.shared.ui.screens.feed.FeedUiEventData
 import org.listenbrainz.shared.ui.screens.feed.FeedUiEventItem
@@ -47,17 +41,10 @@ class FeedViewModel(
     private val socialRepository: SocialRepository,
     private val listensRepository: ListensRepository,
     private val appPreferences: AppPreferences,
-    private val remotePlaybackHandler: RemotePlaybackHandler,
     private val ioDispatcher: CoroutineDispatcher,
     private val defaultDispatcher: CoroutineDispatcher,
     private val logger: Log = Log
-): BaseViewModel<FeedUiState>() {
-
-    // Search follower flow
-    private val inputSearchFollowerQuery = MutableStateFlow("")
-    @OptIn(FlowPreview::class)
-    private val searchFollowerQuery = inputSearchFollowerQuery.asStateFlow().debounce(500).distinctUntilChanged()
-    private val searchFollowerResult = MutableStateFlow<List<String>>(emptyList())
+): BaseViewModel<FeedUiState, ResponseError, SnackbarMessage>() {
 
     // My Feed
     private val myFeedPager: Flow<PagingData<FeedUiEventItem>> = Pager(
@@ -104,15 +91,10 @@ class FeedViewModel(
         return combine(
             myFeedFlow,
             followListensFlow,
-            similarListensFlow,
-            searchFollowerResult,
-            errorFlow
-        ){ feedScreenState, followListensState, similarListensState, searchResult, error ->
-            FeedUiState(feedScreenState, followListensState, similarListensState, searchResult, error)
+            similarListensFlow
+        ){ feedScreenState, followListensState, similarListensState ->
+            FeedUiState(feedScreenState, followListensState, similarListensState)
         }
-            .onStart {
-                observeSearchFollowerQuery()
-            }
             .stateIn(
                 viewModelScope,
                 SharingStarted.Eagerly,
@@ -152,52 +134,6 @@ class FeedViewModel(
             feedRepository = feedRepository,
             ioDispatcher = ioDispatcher
         )
-
-    fun play(event: FeedEvent) {
-        val spotifyId = event.metadata.trackMetadata?.additionalInfo?.spotifyId
-        if (spotifyId != null){
-            val trackId = spotifyId.substringBefore("?").substringAfterLast('/').substringAfterLast(':')
-            if(trackId.isNotBlank()){
-                remotePlaybackHandler.playUri(trackId){
-                    playFromYoutubeMusic(event)
-                }
-            }
-        } else {
-            playFromYoutubeMusic(event)
-        }
-    }
-
-    private fun playFromYoutubeMusic(event: FeedEvent) {
-        viewModelScope.launch {
-            val trackMetadata = event.metadata.trackMetadata
-            val trackName = trackMetadata?.trackName
-            if (trackName != null) {
-                remotePlaybackHandler.apply {
-                    val result = playOnYoutube {
-                        withContext(ioDispatcher) {
-                            searchYoutubeMusicVideoId(
-                                trackName,
-                                trackMetadata.artistName.orEmpty()
-                            )
-                        }
-                    }
-
-                    if (result.isFailed) {
-                        emitError(ResponseError.RemotePlayerError(actualResponse = "Could not play the requested track."))
-                    }
-                }
-            } else {
-                // Could not play song.
-                emitError(ResponseError.RemotePlayerError(actualResponse = "Could not play the requested track."))
-            }
-        }
-    }
-
-    fun searchUser(query: String){
-        viewModelScope.launch {
-            inputSearchFollowerQuery.emit(query)
-        }
-    }
 
     suspend fun isCritiqueBrainzLinked(): Boolean? {
         val result = listensRepository.getLinkedServices(
@@ -245,7 +181,7 @@ class FeedViewModel(
             Resource.Status.FAILED -> {
                 // Toggle back on failure.
                 isDeletedMap[id] = false
-                errorFlow.emit(result.error)
+                emitError(result.error)
             }
             else -> Unit
         }
@@ -264,7 +200,7 @@ class FeedViewModel(
             Resource.Status.FAILED -> {
                 // Toggle back on failure.
                 toggleHiddenStatus(data)
-                errorFlow.emit(result.error)
+                emitError(result.error)
             }
             else -> Unit
         }
@@ -284,7 +220,7 @@ class FeedViewModel(
             Resource.Status.FAILED -> {
                 // Toggle back on failure.
                 toggleHiddenStatus(data)
-                errorFlow.emit(result.error)
+                emitError(result.error)
             }
             else -> Unit
         }
@@ -296,27 +232,8 @@ class FeedViewModel(
             val currentState = isHiddenMap[data.eventId!!.toInt()]
             isHiddenMap[data.eventId!!.toInt()] = currentState == null || currentState == false
         } catch (e: Exception) {
-            errorFlow.emit(ResponseError.Unknown())
+            emitError(ResponseError.Unknown())
             e.printStackTrace()
-        }
-    }
-
-    private fun observeSearchFollowerQuery() {
-        viewModelScope.launch(defaultDispatcher) {
-            searchFollowerQuery.collectLatest { query ->
-                if (query.isEmpty()) return@collectLatest
-
-                val result = socialRepository.getFollowers(appPreferences.username.get())
-                if (result.status == Resource.Status.SUCCESS){
-                    searchFollowerResult.emit(
-                        result.data?.followers?.filter {
-                            it.startsWith(query, ignoreCase = true) || it.contains(query, ignoreCase = true)
-                        } ?: emptyList()
-                    )
-                } else {
-                    emitError(error = result.error)
-                }
-            }
         }
     }
 }

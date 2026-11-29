@@ -1,5 +1,6 @@
 package org.listenbrainz.shared.ui.screens.profile.taste
 
+import org.listenbrainz.shared.viewmodel.PlaybackViewModel
 import androidx.compose.foundation.background
 import org.listenbrainz.shared.resources.Res
 import org.listenbrainz.shared.resources.heart
@@ -23,7 +24,6 @@ import androidx.compose.material.icons.filled.HeartBroken
 import androidx.compose.material.pullrefresh.PullRefreshIndicator
 import androidx.compose.material.pullrefresh.pullRefresh
 import androidx.compose.material.pullrefresh.rememberPullRefreshState
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
@@ -49,17 +49,14 @@ import com.valentinilk.shimmer.shimmer
 import kotlinx.coroutines.launch
 import org.listenbrainz.shared.model.MbidMapping
 import org.listenbrainz.shared.model.PinnedRecording
-import org.listenbrainz.shared.model.SocialUiState
 import org.listenbrainz.shared.model.TrackMetadata
 import org.listenbrainz.shared.model.feed.FeedListenArtist
 import org.listenbrainz.shared.model.user.AllPinnedRecordings
 import org.listenbrainz.shared.model.user.UserFeedback
 import org.listenbrainz.shared.model.user.UserFeedbackEntry
 import org.listenbrainz.shared.ui.components.ChipItem
-import org.listenbrainz.shared.ui.components.ErrorBar
 import org.listenbrainz.shared.ui.components.ListenCardSmallDefault
 import org.listenbrainz.shared.ui.components.SelectionChipBar
-import org.listenbrainz.shared.ui.components.SuccessBar
 import org.listenbrainz.shared.ui.screens.profile.ProfileUiState
 import org.listenbrainz.shared.ui.screens.profile.TasteTabUIState
 import org.listenbrainz.shared.ui.screens.profile.listens.LoadMoreButton
@@ -68,35 +65,24 @@ import org.listenbrainz.shared.ui.theme.ListenBrainzTheme
 import org.listenbrainz.shared.util.PreviewSurface
 import org.listenbrainz.shared.util.Utils.getCoverArtUrl
 import org.listenbrainz.shared.viewmodel.FeedViewModel
-import org.listenbrainz.shared.viewmodel.SocialViewModel
 import org.listenbrainz.shared.viewmodel.UserViewModel
 
 @Composable
 fun TasteScreen(
     viewModel: UserViewModel,
-    socialViewModel: SocialViewModel,
+    playbackViewModel: PlaybackViewModel,
     feedViewModel: FeedViewModel,
-    snackbarState: SnackbarHostState,
     goToArtistPage: (String) -> Unit,
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val socialUiState by socialViewModel.uiState.collectAsState()
 
     TasteScreen(
         uiState = uiState,
-        socialUiState = socialUiState,
-        snackbarState = snackbarState,
         fetchTasteData = {
             viewModel.getUserTasteData(refresh = it)
         },
         playListen = {
-            socialViewModel.playListen(it)
-        },
-        onErrorShown = {
-            socialViewModel.clearErrorFlow()
-        },
-        onMessageShown = {
-            socialViewModel.clearMsgFlow()
+            playbackViewModel.playListen(it)
         },
         goToArtistPage = goToArtistPage,
     )
@@ -106,13 +92,9 @@ fun TasteScreen(
 @Composable
 fun TasteScreen(
     uiState: ProfileUiState,
-    socialUiState: SocialUiState,
-    snackbarState: SnackbarHostState,
     uriHandler: UriHandler = LocalUriHandler.current,
     fetchTasteData: suspend (Boolean) -> Unit,
     playListen: (TrackMetadata) -> Unit,
-    onErrorShown: () -> Unit,
-    onMessageShown: () -> Unit,
     goToArtistPage: (String) -> Unit,
 ) {
     val lovedHatedState: MutableState<LovedHated> = remember { mutableStateOf(LovedHated.Loved) }
@@ -217,12 +199,6 @@ fun TasteScreen(
                             caaReleaseMbid = feedback.trackMetadata?.mbidMapping?.caaReleaseMbid,
                             caaId = feedback.trackMetadata?.mbidMapping?.caaId
                         ),
-                        onDropdownError = { error ->
-                            snackbarState.showSnackbar(error.toast)
-                        },
-                        onDropdownSuccess = { message ->
-                            snackbarState.showSnackbar(message)
-                        },
                         goToArtistPage = goToArtistPage,
                     ) {
                         feedback.trackMetadata?.let{
@@ -296,12 +272,6 @@ fun TasteScreen(
                                     caaReleaseMbid = recording.trackMetadata?.mbidMapping?.caaReleaseMbid,
                                     caaId = recording.trackMetadata?.mbidMapping?.caaId
                                 ),
-                                onDropdownError = { error ->
-                                    snackbarState.showSnackbar(error.toast)
-                                },
-                                onDropdownSuccess = { message ->
-                                    snackbarState.showSnackbar(message)
-                                },
                                 goToArtistPage = goToArtistPage,
                             ) {
                                 recording.trackMetadata?.let{
@@ -339,13 +309,6 @@ fun TasteScreen(
             state = pullRefreshState
         )
     }
-
-    ErrorBar(error = socialUiState.error, onErrorShown = onErrorShown)
-    SuccessBar(
-        resId = socialUiState.successMsgId,
-        onMessageShown = onMessageShown,
-        snackbarState = snackbarState
-    )
 }
 
 @Composable
@@ -653,17 +616,11 @@ private fun TasteScreenPreview() {
         )
     )
 
-    val mockSocialUiState = SocialUiState()
-
     PreviewSurface {
         TasteScreen(
             uiState = mockProfileUiState,
-            socialUiState = mockSocialUiState,
-            snackbarState = remember { SnackbarHostState() },
             fetchTasteData = {},
             playListen = {},
-            onErrorShown = {},
-            onMessageShown = {},
             goToArtistPage = {}
         )
     }

@@ -1,5 +1,7 @@
 package org.listenbrainz.shared.viewmodel
 
+import org.listenbrainz.shared.ui.components.snackbar.SnackbarMessage
+import org.listenbrainz.shared.model.ResponseError
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,7 +16,7 @@ import org.listenbrainz.shared.util.LinkUtils
 class ArtistViewModel(
     private val repository: ArtistRepository,
     private val ioDispatcher: CoroutineDispatcher
-) : BaseViewModel<ArtistUIState>() {
+) : BaseViewModel<ArtistUIState, ResponseError, SnackbarMessage>() {
     private val artistUIStateFlow: MutableStateFlow<ArtistUIState> = MutableStateFlow(ArtistUIState())
 
     suspend fun fetchArtistData(artistMbid: String?) {

@@ -1,5 +1,7 @@
 package org.listenbrainz.shared.ui.screens.profile.playlists
 
+import org.listenbrainz.shared.ui.components.snackbar.SnackbarMessage
+import org.listenbrainz.shared.ui.components.snackbar.LocalSnackbarController
 import androidx.compose.ui.tooling.preview.AndroidUiModes
 import org.listenbrainz.shared.resources.playlist_collab
 import org.listenbrainz.shared.resources.Res
@@ -36,7 +38,6 @@ import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -45,7 +46,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
@@ -63,7 +63,6 @@ import com.valentinilk.shimmer.Shimmer
 import com.valentinilk.shimmer.ShimmerBounds
 import com.valentinilk.shimmer.rememberShimmer
 import com.valentinilk.shimmer.shimmer
-import kotlinx.coroutines.launch
 import org.listenbrainz.shared.model.userPlaylist.UserPlaylist
 import org.listenbrainz.shared.ui.components.ToggleChips
 import org.listenbrainz.shared.ui.screens.feed.RetryButton
@@ -78,12 +77,11 @@ import org.listenbrainz.shared.viewmodel.UserViewModel
 @OptIn(ExperimentalMaterialApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun UserPlaylistScreen(
-    snackbarState: SnackbarHostState,
     userViewModel: UserViewModel,
     playlistViewModel: PlaylistDataViewModel,
     goToPlaylist: (String) -> Unit
 ) {
-    val scope = rememberCoroutineScope()
+    val snackbarController = LocalSnackbarController.current
     val uiState by userViewModel.uiState.collectAsState()
     val userPlaylistsData = uiState.playlistTabUIState.userPlaylists.collectAsLazyPagingItems()
     val collabPlaylistsData = uiState.playlistTabUIState.collabPlaylists.collectAsLazyPagingItems()
@@ -162,9 +160,7 @@ fun UserPlaylistScreen(
                     userViewModel.saveCreatedForPlaylist(
                         playlist.getPlaylistMBID(),
                         onCompletion = {
-                            scope.launch {
-                                snackbarState.showSnackbar(it)
-                            }
+                            snackbarController.show(SnackbarMessage.success(it))
                             collabPlaylistsData.refresh()
                             userPlaylistsData.refresh()
                         }
@@ -175,9 +171,7 @@ fun UserPlaylistScreen(
                     userViewModel.deletePlaylist(
                         playlist.getPlaylistMBID(),
                         onCompletion = {
-                            scope.launch {
-                                snackbarState.showSnackbar(it)
-                            }
+                            snackbarController.show(SnackbarMessage.success(it))
                             collabPlaylistsData.refresh()
                             userPlaylistsData.refresh()
                         }
@@ -188,9 +182,7 @@ fun UserPlaylistScreen(
                     playlist.identifier?.let{
                         shareLink(it)
                     } ?: run {
-                        scope.launch {
-                            snackbarState.showSnackbar("Link not found")
-                        }
+                        snackbarController.show(SnackbarMessage.error("Link not found"))
                     }
                 }
 

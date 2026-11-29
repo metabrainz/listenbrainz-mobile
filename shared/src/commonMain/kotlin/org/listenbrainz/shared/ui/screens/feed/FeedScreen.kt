@@ -1,5 +1,6 @@
 package org.listenbrainz.shared.ui.screens.feed
 
+import org.listenbrainz.shared.ui.components.snackbar.RegisterSnackbars
 import androidx.compose.ui.tooling.preview.AndroidUiModes.UI_MODE_NIGHT_NO
 import androidx.compose.ui.tooling.preview.AndroidUiModes.UI_MODE_NIGHT_YES
 import androidx.savedstate.SavedState
@@ -86,7 +87,6 @@ import org.listenbrainz.shared.model.feed.FeedEvent
 import org.listenbrainz.shared.model.feed.FeedEventType
 import org.listenbrainz.shared.model.feed.FeedListenArtist
 import org.listenbrainz.shared.model.feed.ReviewEntityType
-import org.listenbrainz.shared.ui.components.ErrorBar
 import org.listenbrainz.shared.ui.components.ListenCardSmall
 import org.listenbrainz.shared.ui.components.NavigationChips
 import org.listenbrainz.shared.ui.components.TitleAndSubtitle
@@ -100,12 +100,14 @@ import org.listenbrainz.shared.ui.navigation.TopBarActions
 import org.listenbrainz.shared.ui.theme.ListenBrainzTheme
 import org.listenbrainz.shared.util.PreviewSurface
 import org.listenbrainz.shared.viewmodel.FeedViewModel
+import org.listenbrainz.shared.viewmodel.PlaybackViewModel
 import org.listenbrainz.shared.viewmodel.SocialViewModel
 
 @Composable
 fun FeedScreen(
     viewModel: FeedViewModel = koinViewModel(),
     socialViewModel: SocialViewModel = koinViewModel(),
+    playbackViewModel: PlaybackViewModel = koinViewModel(),
     scrollToTopState: Boolean,
     topAppBarActions: TopBarActions,
     onScrollToTop: (suspend () -> Unit) -> Unit,
@@ -114,6 +116,10 @@ fun FeedScreen(
 ) {
 
     val uiState by viewModel.uiState.collectAsState()
+
+    viewModel.RegisterSnackbars()
+    socialViewModel.RegisterSnackbars()
+    playbackViewModel.RegisterSnackbars()
 
     FeedScreen(
         uiState = uiState,
@@ -125,7 +131,6 @@ fun FeedScreen(
                 onDeleteOrHide = { event, eventType, parentUser ->
                     viewModel.hideOrDeleteEvent(event, eventType, parentUser)
                 },
-                onErrorShown = { viewModel.clearErrorFlow() },
                 onRecommend = { event ->
                     socialViewModel.recommend(event.metadata)
                 },
@@ -138,12 +143,9 @@ fun FeedScreen(
                 onPin = { event, blurbContent ->
                     socialViewModel.pin(event.metadata, blurbContent)
                 },
-                searchFollower = { query ->
-                    viewModel.searchUser(query)
-                },
                 isCritiqueBrainzLinked = viewModel::isCritiqueBrainzLinked,
                 onPlay = { event ->
-                    viewModel.play(event)
+                    event.metadata.trackMetadata?.let(playbackViewModel::playListen)
                 },
                 goToUserPage = goToUserPage,
                 goToArtistPage = goToArtistPage
@@ -345,10 +347,6 @@ fun FeedScreen(
                     .onSizeChanged {
                         headerBarHeightPx = it.height
                     }) {
-                    ErrorBar(
-                        error = uiState.error,
-                        onErrorShown = callbacks.onErrorShown
-                    )
                     NavigationChips(
                         chips = remember {
                             listOf(
@@ -387,7 +385,6 @@ fun FeedScreen(
             }
         },
         callbacks = callbacks,
-        searchUserResult = uiState.searchResult,
     )
 
 }
@@ -398,7 +395,6 @@ private fun Dialogs(
     currentDialog: Dialog,
     currentEventIndex: Int?,
     pagingSource: LazyPagingItems<FeedUiEventItem>,
-    searchUserResult: List<String>,
     callbacks: FeedCallbacks
 ) {
     when (currentDialog) {
@@ -422,8 +418,6 @@ private fun Dialogs(
                 trackName = metadata?.trackMetadata?.trackName
                     ?: metadata?.entityName ?: return,
                 onDismiss = deactivateDialog,
-                searchResult = searchUserResult,
-                searchUsers = callbacks.searchFollower,
                 onSubmit = { users, blurbContent ->
                     callbacks.onPersonallyRecommend(
                         pagingSource[currentEventIndex]?.event!!,
@@ -1188,12 +1182,10 @@ private fun FeedScreenPreview() {
             callbacks = FeedCallbacks(
                 onScrollToTop = {},
                 onDeleteOrHide = { _, _, _ -> },
-                onErrorShown = {},
                 onRecommend = {},
                 onPersonallyRecommend = { _, _, _ -> },
                 onReview = { _, _, _, _, _ -> },
                 onPin = { _, _ -> },
-                searchFollower = {},
                 isCritiqueBrainzLinked = { true },
                 onPlay = {},
                 goToUserPage = {},

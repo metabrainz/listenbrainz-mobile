@@ -1,5 +1,7 @@
 package org.listenbrainz.shared.viewmodel
 
+import org.listenbrainz.shared.ui.components.snackbar.SnackbarMessage
+import org.listenbrainz.shared.model.ResponseError
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,7 +16,7 @@ import org.listenbrainz.shared.util.Utils
 class AlbumViewModel(
     private val repository: AlbumRepository,
     private val ioDispatcher: CoroutineDispatcher
-) : BaseViewModel<AlbumUiState>() {
+) : BaseViewModel<AlbumUiState, ResponseError, SnackbarMessage>() {
     private val albumUIStateFlow: MutableStateFlow<AlbumUiState> = MutableStateFlow(AlbumUiState())
 
     suspend fun fetchAlbumData(albumMbid: String?) {

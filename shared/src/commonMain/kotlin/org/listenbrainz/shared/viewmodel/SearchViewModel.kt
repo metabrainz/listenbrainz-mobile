@@ -16,9 +16,7 @@ import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.listenbrainz.shared.model.ResponseError
-import org.listenbrainz.shared.model.TrackMetadata
 import org.listenbrainz.shared.model.User
 import org.listenbrainz.shared.model.albumSearch.toUiModel
 import org.listenbrainz.shared.model.artistSearch.toUiModel
@@ -38,7 +36,6 @@ import org.listenbrainz.shared.model.search.userSearch.UserListUiState
 import org.listenbrainz.shared.repository.album.AlbumRepository
 import org.listenbrainz.shared.repository.artist.ArtistRepository
 import org.listenbrainz.shared.repository.playlists.PlaylistDataRepository
-import org.listenbrainz.shared.repository.remoteplayer.RemotePlaybackHandler
 import org.listenbrainz.shared.repository.social.SocialRepository
 import org.listenbrainz.shared.util.Resource
 import kotlin.coroutines.cancellation.CancellationException
@@ -48,7 +45,6 @@ class SearchViewModel(
     private val playlistRepository: PlaylistDataRepository,
     private val artistRepository: ArtistRepository,
     private val albumRepository: AlbumRepository,
-    private val remotePlaybackHandler: RemotePlaybackHandler,
     private val ioDispatcher: CoroutineDispatcher,
     private val defaultDispatcher: CoroutineDispatcher,
 ) : FollowUnfollowModel<SearchUiState>(userRepository, ioDispatcher) {
@@ -375,49 +371,16 @@ class SearchViewModel(
         }
     }
 
-    fun playListen(trackMetadata: TrackMetadata) {
-        val spotifyId = trackMetadata.additionalInfo?.spotifyId
-        if (spotifyId != null){
-            val trackId= spotifyId.substringBefore("?").substringAfterLast("/").substringAfterLast(":")
-            if(trackId.isNotBlank()){
-                remotePlaybackHandler.playUri(
-                    trackId = trackId,
-                    onFailure = { playFromYoutubeMusic(trackMetadata) }
-                )
-            }
-        } else {
-            playFromYoutubeMusic(trackMetadata)
-        }
-    }
-
-    private fun playFromYoutubeMusic(trackMetadata: TrackMetadata) {
-        viewModelScope.launch {
-            remotePlaybackHandler.apply {
-                playOnYoutube {
-                    withContext(ioDispatcher) {
-                        searchYoutubeMusicVideoId(
-                            trackMetadata.trackName
-                                ?: return@withContext Resource.Companion.failure(ResponseError.DoesNotExist()),
-                            trackMetadata.artistName.orEmpty()
-                        )
-                    }
-                }
-            }
-        }
-    }
-
     override fun createUiStateFlow(): StateFlow<SearchUiState> {
         return combine(
             inputQueryFlow,
             resultFlow,
-            errorFlow,
             searchOption
-        ) { query: TextFieldValue, result: SearchData?, error: ResponseError?, selectedType ->
+        ) { query: TextFieldValue, result: SearchData?, selectedType ->
             return@combine SearchUiState(
                 selectedSearchType = selectedType,
                 query = query.text,
-                result = result,
-                error = error
+                result = result
             )
         }.stateIn(
             viewModelScope,
@@ -425,8 +388,7 @@ class SearchViewModel(
             SearchUiState(
                 selectedSearchType = SearchType.USER,
                 query = "",
-                result = null,
-                error = null
+                result = null
             )
         )
     }

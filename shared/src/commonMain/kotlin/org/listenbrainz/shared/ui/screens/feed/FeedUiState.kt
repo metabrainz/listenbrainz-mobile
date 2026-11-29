@@ -4,7 +4,6 @@ import androidx.compose.runtime.Stable
 import androidx.paging.PagingData
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
-import org.listenbrainz.shared.model.ResponseError
 import org.listenbrainz.shared.model.feed.FeedEvent
 import org.listenbrainz.shared.model.feed.FeedEventType
 
@@ -13,9 +12,7 @@ import org.listenbrainz.shared.model.feed.FeedEventType
 data class FeedUiState(
     val myFeedState: FeedUiEventData = FeedUiEventData(),
     val followListensFeedState: FeedUiEventData = FeedUiEventData(),
-    val similarListensFeedState: FeedUiEventData = FeedUiEventData(),
-    val searchResult: List<String> = emptyList(),
-    val error: ResponseError? = null
+    val similarListensFeedState: FeedUiEventData = FeedUiEventData()
 )
 
 /** Data held by each screen.*/

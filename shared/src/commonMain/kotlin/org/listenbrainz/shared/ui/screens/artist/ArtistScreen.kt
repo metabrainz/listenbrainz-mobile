@@ -1,5 +1,6 @@
 package org.listenbrainz.shared.ui.screens.artist
 
+import org.listenbrainz.shared.ui.components.snackbar.RegisterSnackbars
 import org.listenbrainz.shared.resources.Res
 import org.listenbrainz.shared.resources.ic_coverartarchive_logo_no_text
 import org.listenbrainz.shared.resources.lb_radio_play_button
@@ -34,7 +35,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -82,10 +82,8 @@ import org.listenbrainz.shared.model.artist.Tag
 import org.listenbrainz.shared.model.feed.ReviewEntityType
 import org.listenbrainz.shared.ui.components.ButtonLB
 import org.listenbrainz.shared.ui.components.CoverArtComposable
-import org.listenbrainz.shared.ui.components.ErrorBar
 import org.listenbrainz.shared.ui.components.ListenCardSmallDefault
 import org.listenbrainz.shared.ui.components.LoadingAnimation
-import org.listenbrainz.shared.ui.components.SuccessBar
 import org.listenbrainz.shared.ui.components.dialogs.ReviewDialog
 import org.listenbrainz.shared.ui.navigation.TopBar
 import org.listenbrainz.shared.ui.navigation.TopBarActions
@@ -115,7 +113,6 @@ fun ArtistScreen(
     goToArtistPage: (String) -> Unit,
     goToUserPage: (String) -> Unit,
     goToAlbumPage: (String) -> Unit,
-    snackBarState: SnackbarHostState,
     topBarActions: TopBarActions
 ) {
     LaunchedEffect(Unit) {
@@ -128,10 +125,11 @@ fun ArtistScreen(
         goToArtistPage = goToArtistPage,
         goToUserPage = goToUserPage,
         socialViewModel = socialViewModel,
-        snackBarState = snackBarState,
         goToAlbumPage = goToAlbumPage,
         topBarActions = topBarActions
     )
+
+    socialViewModel.RegisterSnackbars()
 }
 
 @Composable
@@ -142,7 +140,6 @@ private fun ArtistScreen(
     goToArtistPage: (String) -> Unit,
     goToUserPage: (String) -> Unit,
     socialViewModel: SocialViewModel,
-    snackBarState: SnackbarHostState,
     goToAlbumPage: (String) -> Unit,
 ) {
     Column {
@@ -181,7 +178,6 @@ private fun ArtistScreen(
                         PopularTracks(
                             uiState = uiState,
                             goToArtistPage = goToArtistPage,
-                            snackbarState = snackBarState
                         )
                     }
                     item {
@@ -212,9 +208,7 @@ private fun ArtistScreen(
                                 socialViewModel = socialViewModel,
                                 artistMbid = artistMbid,
                                 artistName = uiState.name,
-                                snackBarState = snackBarState,
-                                onMessageShown = { socialViewModel.clearMsgFlow() },
-                                onErrorShown = { socialViewModel.clearErrorFlow() })
+                            )
                         }
                     }
                 }
@@ -607,7 +601,6 @@ fun Links(
 private fun PopularTracks(
     uiState: ArtistUIState,
     goToArtistPage: (String) -> Unit,
-    snackbarState: SnackbarHostState,
 ) {
     var popularTracksCollapsibleState by rememberSaveable { mutableStateOf(true) }
 
@@ -650,12 +643,6 @@ private fun PopularTracks(
                 ListenCardSmallDefault(
                     metadata = metadata,
                     coverArtUrl = org.listenbrainz.shared.util.Utils.getCoverArtUrl(track?.caaReleaseMbid, track?.caaId),
-                    onDropdownError = { error ->
-                        snackbarState.showSnackbar(error.toast)
-                    },
-                    onDropdownSuccess = { message ->
-                        snackbarState.showSnackbar(message)
-                    },
                     goToArtistPage = goToArtistPage,
                 ) {
                     // No playback action for now
@@ -859,17 +846,13 @@ private fun TopListenersCard(
 fun ReviewsCard(
     reviewOfEntity: CBReview?,
     socialViewModel: SocialViewModel,
-    snackBarState: SnackbarHostState,
     goToUserPage: (String) -> Unit,
     artistMbid: String? = null,
     artistName: String? = null,
-    onErrorShown: () -> Unit,
-    onMessageShown: () -> Unit,
     albumMbid: String? = null,
     albumName: String? = null,
 ) {
     val reviews = reviewOfEntity?.reviews.orEmpty().take(2)
-    val socialUiState by socialViewModel.uiState.collectAsState()
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -977,13 +960,6 @@ fun ReviewsCard(
             }
         }
     }
-
-    ErrorBar(error = socialUiState.error, onErrorShown = onErrorShown)
-    SuccessBar(
-        resId = socialUiState.successMsgId,
-        onMessageShown = onMessageShown,
-        snackbarState = snackBarState
-    )
 }
 
 @Composable

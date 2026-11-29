@@ -2,14 +2,12 @@ package org.listenbrainz.shared.ui.screens.profile.listens
 
 import org.listenbrainz.shared.model.Listen
 import org.listenbrainz.shared.model.ListenBitmap
-import org.listenbrainz.shared.model.ResponseError
 import org.listenbrainz.shared.model.playback.SharedPlayerState
 
 data class ListensUiState(
     val listens: List<Listen> = emptyList(),
     val listeningNowUiState: ListeningNowUiState = ListeningNowUiState(),
-    val isLoading: Boolean = true,
-    val error: ResponseError? = null
+    val isLoading: Boolean = true
 )
 
 data class ListeningNowUiState(

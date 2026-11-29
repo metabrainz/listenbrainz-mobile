@@ -1,5 +1,8 @@
 package org.listenbrainz.shared.ui.screens.profile.listens
 
+import org.listenbrainz.shared.viewmodel.PlaybackViewModel
+import org.listenbrainz.shared.ui.components.snackbar.SnackbarMessage
+import org.listenbrainz.shared.ui.components.snackbar.LocalSnackbarController
 import org.listenbrainz.shared.resources.load_more
 import org.listenbrainz.shared.resources.load_less
 import org.listenbrainz.shared.resources.cannot_delete
@@ -51,8 +54,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -95,16 +96,13 @@ import com.valentinilk.shimmer.shimmer
 import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
 import org.listenbrainz.shared.model.Listen
-import org.listenbrainz.shared.model.SocialUiState
 import org.listenbrainz.shared.model.TrackMetadata
 import org.listenbrainz.shared.model.user.Artist
 import org.listenbrainz.shared.ui.components.ButtonLB
-import org.listenbrainz.shared.ui.components.ErrorBar
 import org.listenbrainz.shared.ui.components.FollowButton
 import org.listenbrainz.shared.ui.components.ListenCardSmallDefault
 import org.listenbrainz.shared.ui.components.MusicBrainzButton
 import org.listenbrainz.shared.ui.components.SimilarUserCard
-import org.listenbrainz.shared.ui.components.SuccessBar
 import org.listenbrainz.shared.ui.screens.profile.ProfileUiState
 import org.listenbrainz.shared.ui.screens.settings.PreferencesUiState
 import org.listenbrainz.shared.ui.theme.ListenBrainzTheme
@@ -127,16 +125,15 @@ fun ListensScreen(
     viewModel: ListensViewModel,
     userViewModel: UserViewModel,
     socialViewModel: SocialViewModel,
+    playbackViewModel: PlaybackViewModel,
     scrollRequestState: Boolean,
     onScrollToTop: (suspend () -> Unit) -> Unit,
-    snackbarState: SnackbarHostState,
     username: String?,
     goToArtistPage: (String) -> Unit,
     goToUserProfile: (String) -> Unit,
 ) {
     val uiState by userViewModel.uiState.collectAsState()
     val preferencesUiState by viewModel.preferencesUiState.collectAsState()
-    val socialUiState by socialViewModel.uiState.collectAsState()
     ListensScreen(
         scrollRequestState = scrollRequestState,
         onScrollToTop = onScrollToTop,
@@ -147,15 +144,7 @@ fun ListensScreen(
             userViewModel.getUserListensData(username, refresh = it)
         },
         playListen = {
-            socialViewModel.playListen(it)
-        },
-        snackbarState = snackbarState,
-        socialUiState = socialUiState,
-        onErrorShown = {
-            socialViewModel.clearErrorFlow()
-        },
-        onMessageShown = {
-            socialViewModel.clearMsgFlow()
+            playbackViewModel.playListen(it)
         },
         onFollowButtonClick = { it, status ->
             if (!username.isNullOrEmpty()) {
@@ -183,10 +172,6 @@ fun ListensScreen(
     uiState: ProfileUiState,
     preferencesUiState: PreferencesUiState,
     playListen: (TrackMetadata) -> Unit,
-    snackbarState: SnackbarHostState,
-    socialUiState: SocialUiState,
-    onErrorShown: () -> Unit,
-    onMessageShown: () -> Unit,
     onFollowButtonClick: (username: String?, status: Boolean) -> Unit,
     goToArtistPage: (String) -> Unit,
     goToUserProfile: (String) -> Unit,
@@ -225,6 +210,7 @@ fun ListensScreen(
     }
 
     val scope = rememberCoroutineScope()
+    val snackbarController = LocalSnackbarController.current
 
     val pullRefreshState = rememberPullRefreshState(
         refreshing = isRefreshing,
@@ -264,7 +250,6 @@ fun ListensScreen(
                     listen: Listen,
                     modifier: Modifier = Modifier
                 ) {
-                    val cannotDeleteMsg = stringResource(Res.string.cannot_delete)
                     val metadata = remember(listen) {
                         listen.toMetadata()
                     }
@@ -292,16 +277,8 @@ fun ListensScreen(
                             if (listenedAt != null && msid != null) {
                                 viewModel.deleteListen(metadata)
                             } else {
-                                scope.launch {
-                                    snackbarState.showSnackbar(cannotDeleteMsg)
-                                }
+                                snackbarController.show(SnackbarMessage.error(Res.string.cannot_delete))
                             }
-                        },
-                        onDropdownError = { error ->
-                            snackbarState.showSnackbar(error.toast)
-                        },
-                        onDropdownSuccess = { message ->
-                            snackbarState.showSnackbar(message)
                         },
                         goToArtistPage = goToArtistPage,
                         onClick = {},
@@ -448,26 +425,12 @@ fun ListensScreen(
                                 Spacer(8.dp)
 
                                 val uriHandler = LocalUriHandler.current
-                                var mbOpeningErrorState by remember {
-                                    mutableStateOf<String?>(null)
-                                }
-
-                                LaunchedEffect(mbOpeningErrorState) {
-                                    if (mbOpeningErrorState != null) {
-                                        snackbarState.showSnackbar(
-                                            "Some Error Occurred",
-                                            duration = SnackbarDuration.Short
-                                        )
-                                    }
-                                }
 
                                 MusicBrainzButton {
                                     try {
                                         uriHandler.openUri(Constants.MB_BASE_URL + "user/${username}")
-                                    } catch (e: RuntimeException) {
-                                        mbOpeningErrorState = e.message
                                     } catch (e: Exception) {
-                                        mbOpeningErrorState = e.message
+                                        snackbarController.show(SnackbarMessage.error("Some Error Occurred"))
                                     }
                                 }
                             }
@@ -718,14 +681,6 @@ fun ListensScreen(
             state = pullRefreshState
         )
     }
-
-    ErrorBar(error = socialUiState.error, onErrorShown = onErrorShown)
-
-    SuccessBar(
-        resId = socialUiState.successMsgId,
-        onMessageShown = onMessageShown,
-        snackbarState = snackbarState
-    )
 }
 
 @Composable
@@ -1416,10 +1371,6 @@ fun ListensScreenPreview() {
             uiState = ListensScreenMockData.mockProfileUiStateOther,
             preferencesUiState = ListensScreenMockData.mockPreferencesUiState,
             playListen = {},
-            socialUiState = ListensScreenMockData.mockSocialUiState,
-            onErrorShown = {},
-            onMessageShown = {},
-            snackbarState = remember { SnackbarHostState() },
             username = "musiclover123",
             getListensData = {},
             onFollowButtonClick = { _, _ -> },
@@ -1439,10 +1390,6 @@ fun ListensScreenSelfPreview() {
             uiState = ListensScreenMockData.mockProfileUiStateSelf,
             preferencesUiState = ListensScreenMockData.mockPreferencesUiState,
             playListen = {},
-            socialUiState = ListensScreenMockData.mockSocialUiState,
-            onErrorShown = {},
-            onMessageShown = {},
-            snackbarState = remember { SnackbarHostState() },
             getListensData = {},
             username = "pranavkonidena",
             onFollowButtonClick = { _, _ -> },
@@ -1462,10 +1409,6 @@ fun ListensScreenFollowingPreview() {
             uiState = ListensScreenMockData.mockProfileUiStateFollowing,
             preferencesUiState = ListensScreenMockData.mockPreferencesUiState,
             playListen = {},
-            socialUiState = ListensScreenMockData.mockSocialUiState,
-            onErrorShown = {},
-            onMessageShown = {},
-            snackbarState = remember { SnackbarHostState() },
             username = "rockenthusiast",
             getListensData = {},
             onFollowButtonClick = { _, _ -> },
@@ -1485,10 +1428,6 @@ fun ListensScreenMinimalPreview() {
             uiState = ListensScreenMockData.mockProfileUiStateMinimal,
             preferencesUiState = ListensScreenMockData.mockPreferencesUiState,
             playListen = {},
-            socialUiState = ListensScreenMockData.mockSocialUiState,
-            onErrorShown = {},
-            onMessageShown = {},
-            snackbarState = remember { SnackbarHostState() },
             username = "newuser",
             getListensData = {},
             onFollowButtonClick = { _, _ -> },
@@ -1508,10 +1447,6 @@ fun ListensScreenNoDataPreview() {
             uiState = ListensScreenMockData.mockProfileUiStateNoData,
             preferencesUiState = ListensScreenMockData.mockPreferencesUiState,
             playListen = {},
-            socialUiState = ListensScreenMockData.mockSocialUiState,
-            onErrorShown = {},
-            onMessageShown = {},
-            snackbarState = remember { SnackbarHostState() },
             username = "emptyuser",
             getListensData = {},
             onFollowButtonClick = { _, _ -> },

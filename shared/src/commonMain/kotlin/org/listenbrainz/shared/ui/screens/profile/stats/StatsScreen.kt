@@ -1,5 +1,6 @@
 package org.listenbrainz.shared.ui.screens.profile.stats
 
+import org.listenbrainz.shared.viewmodel.PlaybackViewModel
 import org.jetbrains.compose.resources.stringResource
 import org.listenbrainz.shared.resources.Res
 import org.listenbrainz.shared.resources.globe
@@ -25,7 +26,6 @@ import androidx.compose.material.pullrefresh.PullRefreshIndicator
 import androidx.compose.material.pullrefresh.pullRefresh
 import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -69,17 +69,14 @@ import com.valentinilk.shimmer.shimmer
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.listenbrainz.shared.model.Metadata
-import org.listenbrainz.shared.model.SocialUiState
 import org.listenbrainz.shared.model.TrackMetadata
 import org.listenbrainz.shared.model.user.Artist
 import org.listenbrainz.shared.model.user.ListeningActivity
 import org.listenbrainz.shared.model.user.TopArtists
 import org.listenbrainz.shared.model.user.TopArtistsPayload
 import org.listenbrainz.shared.ui.components.ChipItem
-import org.listenbrainz.shared.ui.components.ErrorBar
 import org.listenbrainz.shared.ui.components.ListenCardSmallDefault
 import org.listenbrainz.shared.ui.components.SelectionChipBar
-import org.listenbrainz.shared.ui.components.SuccessBar
 import org.listenbrainz.shared.ui.screens.artist.formatNumber
 import org.listenbrainz.shared.ui.screens.profile.ProfileUiState
 import org.listenbrainz.shared.ui.screens.profile.StatsTabUIState
@@ -89,19 +86,16 @@ import org.listenbrainz.shared.util.PreviewSurface
 import org.listenbrainz.shared.util.LaunchedEffectUnit
 import org.listenbrainz.shared.util.Spacer
 import org.listenbrainz.shared.util.Utils.getCoverArtUrl
-import org.listenbrainz.shared.viewmodel.SocialViewModel
 import org.listenbrainz.shared.viewmodel.UserViewModel
 
 @Composable
 fun StatsScreen(
     username: String?,
     viewModel: UserViewModel,
-    socialViewModel: SocialViewModel,
-    snackbarState: SnackbarHostState,
+    playbackViewModel: PlaybackViewModel,
     goToArtistPage: (String) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val socialUiState by socialViewModel.uiState.collectAsState()
 
     StatsScreen(
         username = username,
@@ -119,15 +113,7 @@ fun StatsScreen(
             viewModel.getUserTopSongs(user, refresh)
         },
         playListen = {
-            socialViewModel.playListen(it)
-        },
-        snackbarState = snackbarState,
-        socialUiState = socialUiState,
-        onErrorShown = {
-            socialViewModel.clearErrorFlow()
-        },
-        onMessageShown = {
-            socialViewModel.clearMsgFlow()
+            playbackViewModel.playListen(it)
         },
         goToArtistPage = goToArtistPage
     )
@@ -143,10 +129,6 @@ fun StatsScreen(
     fetchTopAlbums: suspend (String?, Boolean) -> Unit,
     fetchTopSongs: suspend (String?, Boolean) -> Unit,
     playListen: (TrackMetadata) -> Unit,
-    snackbarState: SnackbarHostState,
-    socialUiState: SocialUiState,
-    onErrorShown: () -> Unit,
-    onMessageShown: () -> Unit,
     goToArtistPage: (String) -> Unit,
 ) {
     var statsRangeState by remember {
@@ -530,12 +512,6 @@ fun StatsScreen(
                                                 }
                                             },
                                             goToArtistPage = goToArtistPage,
-                                            onDropdownError = {
-                                                snackbarState.showSnackbar(it.toast)
-                                            },
-                                            onDropdownSuccess = {
-                                                snackbarState.showSnackbar(it)
-                                            },
                                             onClick =  {
                                                 metadata.trackMetadata?.let { playListen(it) }
                                             }
@@ -591,12 +567,6 @@ fun StatsScreen(
                                                     ListenCountChip(formatNumber(it))
                                                 }
                                             },
-                                            onDropdownError = {
-                                                snackbarState.showSnackbar(it.toast)
-                                            },
-                                            onDropdownSuccess = {
-                                                snackbarState.showSnackbar(it)
-                                            },
                                             goToArtistPage = goToArtistPage,
                                         ) {
                                             val trackMetadata = metadata.trackMetadata
@@ -632,13 +602,6 @@ fun StatsScreen(
             state = pullRefreshState
         )
     }
-
-    ErrorBar(error = socialUiState.error, onErrorShown = onErrorShown)
-    SuccessBar(
-        resId = socialUiState.successMsgId,
-        onMessageShown = onMessageShown,
-        snackbarState = snackbarState
-    )
 }
 
 @Composable
@@ -1078,12 +1041,6 @@ private fun StatsScreenPreview() {
         )
     )
 
-    val mockSocialUiState = SocialUiState(
-        searchResult = emptyList(),
-        error = null,
-        successMsgId = null
-    )
-
     PreviewSurface {
         StatsScreen(
             username = "test_user",
@@ -1093,10 +1050,6 @@ private fun StatsScreenPreview() {
             fetchTopAlbums = { _, _ -> },
             fetchTopSongs = { _, _ -> },
             playListen = {},
-            snackbarState = remember { SnackbarHostState() },
-            socialUiState = mockSocialUiState,
-            onErrorShown = {},
-            onMessageShown = {},
             goToArtistPage = {}
         )
     }

@@ -7,7 +7,6 @@ import org.listenbrainz.shared.model.AdditionalInfo
 import org.listenbrainz.shared.model.Listen
 import org.listenbrainz.shared.model.MbidMapping
 import org.listenbrainz.shared.model.SimilarUser
-import org.listenbrainz.shared.model.SocialUiState
 import org.listenbrainz.shared.model.TrackMetadata
 import org.listenbrainz.shared.model.feed.FeedListenArtist
 import org.listenbrainz.shared.model.user.Artist
@@ -423,11 +422,5 @@ object ListensScreenMockData {
         isNotificationServiceAllowed = true,
         listeningWhitelist = listOf("Spotify", "YouTube Music", "Apple Music"),
         listeningApps = listOf("Spotify", "YouTube Music")
-    )
-
-    val mockSocialUiState get() = SocialUiState(
-        searchResult = emptyList(),
-        error = null,
-        successMsgId = null
     )
 }

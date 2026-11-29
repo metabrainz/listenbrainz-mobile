@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -36,7 +35,6 @@ fun ProfileScreen(
     onScrollToTop: (suspend () -> Unit) -> Unit,
     username: String?,
     topBarActions: TopBarActions,
-    snackbarState: SnackbarHostState,
     goToUserProfile: (String) -> Unit,
     goToArtistPage: (String) -> Unit,
     goToPlaylist: (String) -> Unit,
@@ -74,7 +72,6 @@ fun ProfileScreen(
             } else if (status == STATUS_LOGGED_IN && (!username.isNullOrEmpty() || !loggedInUser.isNullOrEmpty())) {
                 BaseProfileScreen(
                     username = username ?: loggedInUser!!,
-                    snackbarState = snackbarState,
                     onScrollToTop = onScrollToTop,
                     scrollRequestState = scrollRequestState,
                     goToUserProfile = goToUserProfile,

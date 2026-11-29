@@ -1,5 +1,6 @@
 package org.listenbrainz.shared.viewmodel
 
+import org.listenbrainz.shared.ui.components.snackbar.SnackbarMessage
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import org.listenbrainz.shared.model.ResponseError
@@ -10,7 +11,7 @@ import org.listenbrainz.shared.util.Resource
 abstract class FollowUnfollowModel<UiState>(
     private val repository: SocialRepository,
     private val ioDispatcher: CoroutineDispatcher
-): BaseViewModel<UiState>() {
+): BaseViewModel<UiState, ResponseError, SnackbarMessage>() {
 
     /**
      * @param [invertUiState] **should** check for cancellation internally.*/

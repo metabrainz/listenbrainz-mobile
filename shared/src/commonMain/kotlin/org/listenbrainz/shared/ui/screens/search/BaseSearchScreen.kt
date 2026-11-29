@@ -1,5 +1,7 @@
 package org.listenbrainz.shared.ui.screens.search
 
+import org.listenbrainz.shared.viewmodel.PlaybackViewModel
+import org.listenbrainz.shared.ui.components.snackbar.RegisterSnackbars
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -78,6 +80,7 @@ import kotlin.time.Instant
 @Composable
 fun BaseSearchScreen(
     viewModel: SearchViewModel = koinViewModel(),
+    playbackViewModel: PlaybackViewModel = koinViewModel(),
     goToUserPage: (String) -> Unit,
     goToPlaylist: (String) -> Unit,
     goToArtist: (String) -> Unit,
@@ -112,6 +115,9 @@ fun BaseSearchScreen(
         }
     }
 
+    viewModel.RegisterSnackbars()
+    playbackViewModel.RegisterSnackbars()
+
     SearchScreen(
         uiState = uiState,
         queryValue = baseQueryFlow,
@@ -123,7 +129,6 @@ fun BaseSearchScreen(
             viewModel.updateQueryFlow(it)
         },
         onClear = viewModel::clearUi,
-        onErrorShown = viewModel::clearErrorFlow,
         placeholderText = uiState.selectedSearchType.placeholder
     ) {
         Column(
@@ -224,7 +229,7 @@ fun BaseSearchScreen(
                                 uiState = result.data,
                                 goToTrack = {
                                     it.toMetadata().trackMetadata?.let { it1 ->
-                                        viewModel.playListen(
+                                        playbackViewModel.playListen(
                                             it1
                                         )
                                     }

@@ -1,6 +1,5 @@
 package org.listenbrainz.shared.model.search
 
-import org.listenbrainz.shared.model.ResponseError
 import org.listenbrainz.shared.model.search.userSearch.UserListUiState
 import org.listenbrainz.shared.model.search.albumSearch.AlbumSearchUiState
 import org.listenbrainz.shared.model.search.artistSearch.ArtistSearchUiState
@@ -10,8 +9,7 @@ import org.listenbrainz.shared.model.search.trackSearch.TrackSearchUiState
 data class SearchUiState(
     val selectedSearchType: SearchType = SearchType.USER,
     val query: String,
-    val result: SearchData?,
-    val error: ResponseError?
+    val result: SearchData?
 )
 
 sealed interface SearchData {

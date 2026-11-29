@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -41,7 +40,6 @@ fun AppNavigation(
     scrollRequestState: Boolean,
     onScrollToTop: (suspend () -> Unit) -> Unit,
     dashBoardViewModel: DashBoardViewModel,
-    snackbarState: SnackbarHostState,
     settingsCallbacks: SettingsCallbacksToHomeScreen,
     onNewsClick: () -> Unit,
     topAppBarActions: TopBarActions,
@@ -89,7 +87,6 @@ fun AppNavigation(
                 onScrollToTop = onScrollToTop,
                 scrollRequestState = scrollRequestState,
                 username = key.username ?: dashboardUiState.username,
-                snackbarState = snackbarState,
                 goToUserProfile = ::goToUserProfile,
                 goToArtistPage = ::goToArtistPage,
                 goToPlaylist = ::goToPlaylist,
@@ -109,7 +106,6 @@ fun AppNavigation(
             ArtistScreen(
                 artistMbid = key.mbid,
                 goToArtistPage = ::goToArtistPage,
-                snackBarState = snackbarState,
                 goToUserPage = ::goToUserProfile,
                 goToAlbumPage = ::goToAlbumPage,
                 topBarActions = topAppBarActions
@@ -118,14 +114,12 @@ fun AppNavigation(
         entry<NavigationItem.AlbumScreen> { key ->
             AlbumScreen(
                 albumMbid = key.mbid,
-                snackBarState = snackbarState,
                 topBarActions = topAppBarActions
             )
         }
         entry<NavigationItem.PlaylistScreen> { key ->
             PlaylistDetailScreen(
                 playlistMBID = key.mbid,
-                snackbarState = snackbarState,
                 goToArtistPage = ::goToArtistPage,
                 goToUserPage = ::goToUserProfile,
                 topBarActions = topAppBarActions

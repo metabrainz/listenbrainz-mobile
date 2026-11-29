@@ -1,5 +1,7 @@
 package org.listenbrainz.shared.ui.screens.playlist
 
+import org.listenbrainz.shared.viewmodel.PlaybackViewModel
+import org.listenbrainz.shared.ui.components.snackbar.RegisterSnackbars
 import androidx.compose.ui.tooling.preview.AndroidUiModes.UI_MODE_NIGHT_YES
 import org.listenbrainz.shared.resources.Res
 import org.listenbrainz.shared.resources.playlist_duplicate_svg
@@ -40,7 +42,6 @@ import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -77,10 +78,8 @@ import org.listenbrainz.shared.model.playlist.MoveTrack
 import org.listenbrainz.shared.model.playlist.PlaylistData
 import org.listenbrainz.shared.model.playlist.PlaylistTrack
 import org.listenbrainz.shared.ui.components.CoverArtComposable
-import org.listenbrainz.shared.ui.components.ErrorBar
 import org.listenbrainz.shared.ui.components.ListenCardSmallDefault
 import org.listenbrainz.shared.ui.components.LoadingAnimation
-import org.listenbrainz.shared.ui.components.SuccessBar
 import org.listenbrainz.shared.ui.components.dialogs.BaseDialog
 import org.listenbrainz.shared.ui.components.dialogs.DialogNegativeButton
 import org.listenbrainz.shared.ui.components.dialogs.DialogPositiveButton
@@ -104,13 +103,12 @@ fun PlaylistDetailScreen(
     playlistMBID: String,
     playlistViewModel: PlaylistDataViewModel = koinViewModel(),
     socialViewModel: SocialViewModel = koinViewModel(),
-    snackbarState: SnackbarHostState,
+    playbackViewModel: PlaybackViewModel = koinViewModel(),
     topBarActions: TopBarActions,
     goToArtistPage: (String) -> Unit,
     goToUserPage: (String) -> Unit
 ) {
     val uiState by playlistViewModel.uiState.collectAsState()
-    val socialUiState by socialViewModel.uiState.collectAsState()
     val scope = rememberCoroutineScope()
     val pullRefreshState = rememberPullRefreshState(
         refreshing = uiState.playlistDetailUIState.isRefreshing,
@@ -157,14 +155,9 @@ fun PlaylistDetailScreen(
                                 goToArtistPage = goToArtistPage,
                                 onTrackClick = {
                                     it.toMetadata().trackMetadata?.let { it1 ->
-                                        socialViewModel.playListen(
+                                        playbackViewModel.playListen(
                                             it1
                                         )
-                                    }
-                                },
-                                showsnackbar = {
-                                    scope.launch {
-                                        snackbarState.showSnackbar(it)
                                     }
                                 },
                                 onAddTrackClick = {
@@ -267,10 +260,9 @@ fun PlaylistDetailScreen(
                 )
             }
 
-            ErrorBar(socialUiState.error, socialViewModel::clearErrorFlow)
-            SuccessBar(socialUiState.successMsgId, socialViewModel::clearMsgFlow, snackbarState)
-            ErrorBar(uiState.error, playlistViewModel::clearErrorFlow)
-            SuccessBar(uiState.successMsg, playlistViewModel::clearMsgFlow, snackbarState)
+            socialViewModel.RegisterSnackbars()
+            playbackViewModel.RegisterSnackbars()
+            playlistViewModel.RegisterSnackbars()
         }
     }
 }
@@ -280,7 +272,6 @@ private fun PlaylistDetailContent(
     playlistDetailUIState: PlaylistDetailUIState,
     goToArtistPage: (String) -> Unit,
     goToUserPage: (String) -> Unit,
-    showsnackbar: (String) -> Unit,
     onAddTrackClick: () -> Unit,
     onTrackClick: (PlaylistTrack) -> Unit,
     onRemoveTrackFromPlaylist: (index: Int)->Unit,
@@ -528,12 +519,6 @@ private fun PlaylistDetailContent(
                         caaReleaseMbid = playlistTrack.extension.trackExtensionData.additionalMetadata.caaReleaseMbid,
                         caaId = playlistTrack.extension.trackExtensionData.additionalMetadata.caaId
                     ),
-                    onDropdownSuccess = { messsage ->
-                        showsnackbar(messsage)
-                    },
-                    onDropdownError = { error ->
-                        showsnackbar(error.toast)
-                    },
                     goToArtistPage = goToArtistPage,
                     onClick = { onTrackClick(playlistTrack) },
                     onRemoveFromPlaylist = if (playlistDetailUIState.isUserPlaylistOwner) {
@@ -834,7 +819,6 @@ fun PlaylistDetailScreenPreview() {
             ),
             goToArtistPage = {},
             onTrackClick = {},
-            showsnackbar = {},
             onAddTrackClick = {},
             onEditPlaylistClick = {},
             goToUserPage = {},

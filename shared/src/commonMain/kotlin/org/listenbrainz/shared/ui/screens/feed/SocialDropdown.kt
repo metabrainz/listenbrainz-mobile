@@ -12,29 +12,19 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import org.jetbrains.compose.resources.getString
 import org.koin.compose.viewmodel.koinViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.CoroutineScope
 import org.listenbrainz.shared.model.Metadata
-import org.listenbrainz.shared.model.ResponseError
 import org.listenbrainz.shared.model.feed.ReviewEntityType
-import org.listenbrainz.shared.ui.components.dialogs.Dialog
 import org.listenbrainz.shared.ui.components.dialogs.PersonalRecommendationDialog
 import org.listenbrainz.shared.ui.components.dialogs.PinDialog
 import org.listenbrainz.shared.ui.components.dialogs.ReviewDialog
-import org.listenbrainz.shared.ui.components.dialogs.SocialDropdownSheets
-import org.listenbrainz.shared.ui.components.dialogs.rememberDialogsState
+import org.listenbrainz.shared.ui.components.dialogs.SocialDropdownState
 import org.listenbrainz.shared.ui.screens.playlist.CreateEditPlaylistScreen
 import org.listenbrainz.shared.ui.screens.playlist.SelectPlaylist
 import org.listenbrainz.shared.ui.theme.ListenBrainzTheme
@@ -43,108 +33,82 @@ import org.listenbrainz.shared.viewmodel.SocialViewModel
 /** This layer tries to define what options in the dropdown menu are to be shown.*/
 @Composable
 fun SocialDropdownDefault(
-    isExpanded: Boolean,
+    state: SocialDropdownState,
+    onStateChange: (SocialDropdownState) -> Unit,
     metadata: Metadata?,
-    onError: suspend CoroutineScope.(ResponseError) -> Unit,
-    onSuccess: suspend CoroutineScope.(message: String) -> Unit,
     onRemoveFromPlaylist: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
-    onDropdownDismiss: () -> Unit,
 ) {
     if (metadata == null || LocalInspectionMode.current) return
 
     val viewModel: SocialViewModel = koinViewModel()
     val uriHandler = LocalUriHandler.current
-    val dialogsState = rememberDialogsState()
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    var currentSheet by remember { mutableStateOf(SocialDropdownSheets.NONE) }
-
-    LaunchedEffect(uiState.error) {
-        uiState.error?.let { error ->
-            onError(error)
-            viewModel.clearErrorFlow()
-        }
-    }
-
-    LaunchedEffect(key1 = uiState.successMsgId) {
-        uiState.successMsgId?.let {
-            onSuccess(getString(it))
-            viewModel.clearMsgFlow()
-        }
-    }
+    val hide = { onStateChange(SocialDropdownState.HIDDEN) }
 
     SocialDropdown(
-        isExpanded = isExpanded,
-        onDismiss = onDropdownDismiss,
+        isExpanded = state == SocialDropdownState.MENU,
+        onDismiss = hide,
         metadata = metadata,
         onOpenInMusicBrainz = onOpenInMusicBrainz@{
             uriHandler.openUri("https://musicbrainz.org/recording/${metadata.trackMetadata?.mbidMapping?.recordingMbid ?: return@onOpenInMusicBrainz}")
         },
         onPin = {
-            dialogsState.activateDialog(Dialog.PIN)
+            onStateChange(SocialDropdownState.PIN)
         },
         onRecommend = {
             viewModel.recommend(metadata)
-            onDropdownDismiss()
+            hide()
         },
         onPersonallyRecommend = {
-            dialogsState.activateDialog(Dialog.PERSONAL_RECOMMENDATION)
+            onStateChange(SocialDropdownState.PERSONAL_RECOMMENDATION)
         },
         onReview = {
-            dialogsState.activateDialog(Dialog.REVIEW)
+            onStateChange(SocialDropdownState.REVIEW)
         },
         onAddToPlaylist = {
-            currentSheet = SocialDropdownSheets.SELECT_PLAYLIST_TO_ADD_TRACK
-            onDropdownDismiss()
+            onStateChange(SocialDropdownState.SELECT_PLAYLIST)
         },
         onRemoveFromPlaylist = if (onRemoveFromPlaylist != null) {
             {
                 onRemoveFromPlaylist()
-                onDropdownDismiss()
+                hide()
             }
         } else null,
         onDelete = if (onDelete != null) {
             {
                 onDelete()
-                onDropdownDismiss()
+                hide()
             }
         } else null
     )
 
-    LaunchedEffect(key1 = dialogsState.currentDialog) {
-        if (dialogsState.currentDialog != Dialog.NONE) {
-            onDropdownDismiss()
-        }
-    }
+    when (state) {
+        SocialDropdownState.HIDDEN, SocialDropdownState.MENU -> Unit
 
-    when (dialogsState.currentDialog) {
-        Dialog.NONE -> Unit
-        Dialog.PIN -> {
+        SocialDropdownState.PIN -> {
             PinDialog(
                 trackName = metadata.trackMetadata?.trackName
                     ?: metadata.entityName ?: return,
                 artistName = metadata.trackMetadata?.artistName ?: return,
-                onDismiss = dialogsState::deactivateDialog,
+                onDismiss = hide,
                 onSubmit = { blurbContent ->
                     viewModel.pin(metadata, blurbContent)
                 }
             )
         }
 
-        Dialog.PERSONAL_RECOMMENDATION -> {
+        SocialDropdownState.PERSONAL_RECOMMENDATION -> {
             PersonalRecommendationDialog(
                 trackName = metadata.trackMetadata?.trackName
                     ?: metadata.entityName ?: return,
-                onDismiss = dialogsState::deactivateDialog,
-                searchResult = uiState.searchResult,
-                searchUsers = viewModel::searchUser,
+                onDismiss = hide,
                 onSubmit = { users, blurbContent ->
                     viewModel.personallyRecommend(metadata, users, blurbContent)
                 }
             )
         }
 
-        Dialog.REVIEW -> {
+        SocialDropdownState.REVIEW -> {
             ReviewDialog(
                 trackName = metadata.trackMetadata?.trackName
                     ?: if (metadata.entityType == ReviewEntityType.RECORDING.code) metadata.entityName else return,
@@ -152,7 +116,7 @@ fun SocialDropdownDefault(
                     ?: if (metadata.entityType == ReviewEntityType.ARTIST.code) metadata.entityName else null,
                 releaseName = metadata.trackMetadata?.releaseName
                     ?: if (metadata.entityType == ReviewEntityType.RELEASE_GROUP.code) metadata.entityName else null,
-                onDismiss = dialogsState::deactivateDialog,
+                onDismiss = hide,
                 isCritiqueBrainzLinked = viewModel::isCritiqueBrainzLinked,
                 onSubmit = { type, blurbContent, rating, locale ->
                     viewModel.review(
@@ -165,26 +129,27 @@ fun SocialDropdownDefault(
                 }
             )
         }
-    }
 
-    SelectPlaylist(
-        trackMetadata = metadata,
-        isSheetVisible = currentSheet == SocialDropdownSheets.SELECT_PLAYLIST_TO_ADD_TRACK,
-        onCreateNewPlaylist = {
-            currentSheet = SocialDropdownSheets.CREATE_NEW_PLAYLIST
-        },
-        onDismiss = {
-            currentSheet = SocialDropdownSheets.NONE
+        SocialDropdownState.SELECT_PLAYLIST -> {
+            SelectPlaylist(
+                trackMetadata = metadata,
+                onCreateNewPlaylist = {
+                    onStateChange(SocialDropdownState.CREATE_PLAYLIST)
+                },
+                onDismiss = hide
+            )
         }
-    )
-    CreateEditPlaylistScreen(
-        onDismiss = {
-            currentSheet = SocialDropdownSheets.SELECT_PLAYLIST_TO_ADD_TRACK
-        },
-        isVisible = currentSheet == SocialDropdownSheets.CREATE_NEW_PLAYLIST,
-        mbid = null
-    )
 
+        SocialDropdownState.CREATE_PLAYLIST -> {
+            CreateEditPlaylistScreen(
+                onDismiss = {
+                    onStateChange(SocialDropdownState.SELECT_PLAYLIST)
+                },
+                isVisible = true,
+                mbid = null
+            )
+        }
+    }
 }
 
 

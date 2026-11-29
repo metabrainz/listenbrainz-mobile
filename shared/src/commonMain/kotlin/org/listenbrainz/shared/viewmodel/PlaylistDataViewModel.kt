@@ -1,5 +1,6 @@
 package org.listenbrainz.shared.viewmodel
 
+import org.listenbrainz.shared.ui.components.snackbar.SnackbarMessage
 import androidx.lifecycle.viewModelScope
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
@@ -40,7 +41,6 @@ import org.listenbrainz.shared.ui.screens.playlist.PlaylistDetailUIState
 import org.listenbrainz.shared.ui.screens.profile.playlists.CollabPlaylistPagingSource
 import org.listenbrainz.shared.ui.screens.profile.playlists.UserPlaylistPagingSource
 import org.listenbrainz.shared.util.Resource
-import org.jetbrains.compose.resources.StringResource
 import org.listenbrainz.shared.resources.Res
 import org.listenbrainz.shared.resources.playlist_duplicated_successfully
 import org.listenbrainz.shared.resources.track_added_successfully
@@ -56,7 +56,7 @@ class PlaylistDataViewModel(
     private val socialRepository: SocialRepository,
     private val ioDispatcher: CoroutineDispatcher,
     private val defaultDispatcher: CoroutineDispatcher
-) : BaseViewModel<PlaylistDataUIState>() {
+) : BaseViewModel<PlaylistDataUIState, ResponseError, SnackbarMessage>() {
     private val username = appPreferences
         .username
         .getFlow()
@@ -438,7 +438,7 @@ class PlaylistDataViewModel(
                         ))
                     } else {
                         //Refresh screen (to fetch cover art)
-                        emitMsg(Res.string.track_added_successfully)
+                        emitMsg(SnackbarMessage.success(Res.string.track_added_successfully))
                         if (playlistScreenUIStateFlow.value.playlistMBID != null)
                             getDataInPlaylistScreen(
                                 playlistScreenUIStateFlow.value.playlistMBID!!,
@@ -507,7 +507,7 @@ class PlaylistDataViewModel(
                         ))
                         refreshPlaylistScreen()
                     } else {
-                        emitMsg(Res.string.track_moved_successfully)
+                        emitMsg(SnackbarMessage.success(Res.string.track_moved_successfully))
                         refreshPlaylistScreen()
                     }
                 }
@@ -544,7 +544,7 @@ class PlaylistDataViewModel(
                         ))
                         refreshPlaylistScreen()
                     } else {
-                        emitMsg(Res.string.track_removed_from_playlist_successfully)
+                        emitMsg(SnackbarMessage.success(Res.string.track_removed_from_playlist_successfully))
                         refreshPlaylistScreen()
                     }
                 }
@@ -582,7 +582,7 @@ class PlaylistDataViewModel(
         viewModelScope.launch(ioDispatcher) {
             val result = repository.copyPlaylist(playlistMbid)
             if (result.status == Resource.Status.SUCCESS) {
-                emitMsg(Res.string.playlist_duplicated_successfully)
+                emitMsg(SnackbarMessage.success(Res.string.playlist_duplicated_successfully))
             } else {
                 emitError(result.error)
             }
@@ -594,24 +594,20 @@ class PlaylistDataViewModel(
 
     override fun createUiStateFlow(): StateFlow<PlaylistDataUIState> {
         return combine(
-            successMsgFlow,
             createEditScreenUIStateFlow,
             playlistScreenUIStateFlow,
             userInputQueryFlow,
             userListFlow,
-            errorFlow,
             recordingInputQueryFlow
-        ) { array ->
+        ) { createEditScreenUIState, playlistScreenUIState, userInputQuery, userList, recordingInputQuery ->
             PlaylistDataUIState(
-                error = array[5] as ResponseError?,
-                playlistDetailUIState = (array[2] as PlaylistDetailUIState).copy(
-                    queryText = array[6] as String?
+                playlistDetailUIState = playlistScreenUIState.copy(
+                    queryText = recordingInputQuery
                 ),
-                createEditScreenUIState = (array[1] as CreateEditScreenUIState).copy(
-                    collaboratorQueryText = array[3] as String,
-                    usersSearched = array[4] as List<User>
-                ),
-                successMsg = array[0] as StringResource?
+                createEditScreenUIState = createEditScreenUIState.copy(
+                    collaboratorQueryText = userInputQuery,
+                    usersSearched = userList
+                )
             )
         }.stateIn(
             scope = viewModelScope,
@@ -678,7 +674,7 @@ class PlaylistDataViewModel(
                             actualResponse = "Some error occurred while adding the track"
                         ))
                     } else {
-                        emitMsg(Res.string.track_added_successfully)
+                        emitMsg(SnackbarMessage.success(Res.string.track_added_successfully))
                         onSuccess()
                     }
                 }

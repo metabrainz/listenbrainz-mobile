@@ -1,5 +1,7 @@
 package org.listenbrainz.shared.viewmodel
 
+import org.listenbrainz.shared.ui.components.snackbar.SnackbarMessage
+import org.listenbrainz.shared.model.ResponseError
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,7 +23,7 @@ class LoginViewModel(
     private val appPreferences: AppPreferences,
     private val ioDispatcher: CoroutineDispatcher,
     private val logger: Log = Log
-) : BaseViewModel<LoginUiState>() {
+) : BaseViewModel<LoginUiState, ResponseError, SnackbarMessage>() {
 
     private val TAG = "LoginViewModel"
     private val loginUiState = MutableStateFlow(LoginUiState())

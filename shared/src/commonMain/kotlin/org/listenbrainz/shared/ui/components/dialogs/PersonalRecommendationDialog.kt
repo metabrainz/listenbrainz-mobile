@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -28,16 +29,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import org.listenbrainz.shared.model.SocialData
 import org.listenbrainz.shared.ui.theme.ListenBrainzTheme
+import org.listenbrainz.shared.util.Resource
 import org.listenbrainz.shared.util.StringSnapshotStateListSaver
 
 @Composable
 fun PersonalRecommendationDialog(
     trackName: String,
     onDismiss: () -> Unit,
-    searchResult: List<String>,
-    searchUsers: (String) -> Unit,
-    onSubmit: (users: List<String>, blurbContent: String) -> Unit
+    onSubmit: (users: List<String>, blurbContent: String) -> Unit,
+    followerSearchState: FollowerSearchState = rememberFollowerSearchState(),
 ) {
     val users = rememberSaveable(saver = StringSnapshotStateListSaver()) {
         mutableStateListOf()
@@ -104,13 +106,13 @@ fun PersonalRecommendationDialog(
                 onValueChanged = {
                     searchText = it
                 },
-                search = searchUsers,
-                searchResult = searchResult,
+                search = followerSearchState::search,
+                searchResult = followerSearchState.results,
                 placeholder = "Add followers",
                 onItemClick = { username ->
                     users.add(username)
                     searchText = ""
-                    searchUsers("")
+                    followerSearchState.search("")
                 }
             ) { username ->
                 DialogText(username)
@@ -172,20 +174,18 @@ fun PersonalRecommendationDialog(
 @Composable
 private fun PersonalRecommendationDialogPreview() {
     ListenBrainzTheme {
-        var result = remember {
-            mutableStateListOf<String>()
-        }
+        val scope = rememberCoroutineScope()
         PersonalRecommendationDialog(
             trackName = "Gucci Chick",
             onDismiss = { /*TODO*/ },
-            searchUsers = {
-                if (result.lastIndex != -1){
-                    result.removeRange(0, result.lastIndex)
-                }
-                result.addAll(listOf(it,it,it))
-            },
-            searchResult = result,
-            onSubmit = {_,_ -> }
+            onSubmit = {_,_ -> },
+            followerSearchState = remember {
+                FollowerSearchState(
+                    scope = scope,
+                    fetchFollowers = { Resource.success(SocialData(followers = listOf("jasjeet", "jade", "akshaaatt"))) },
+                    onError = {},
+                )
+            }
         )
     }
 }

@@ -4,6 +4,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -20,6 +21,8 @@ import org.koin.compose.viewmodel.koinViewModel
 import org.listenbrainz.shared.navigation.navigationSavedStateConfiguration
 import org.listenbrainz.shared.onboarding.OnboardingNavigator
 import org.listenbrainz.shared.onboarding.startDestination
+import org.listenbrainz.shared.ui.components.snackbar.LocalSnackbarController
+import org.listenbrainz.shared.ui.components.snackbar.rememberSnackbarController
 import org.listenbrainz.shared.viewmodel.DashBoardViewModel
 
 class AppNavigator internal constructor(
@@ -56,26 +59,28 @@ fun App(
         }
     }
 
-    decorations(backStack)
-    NavDisplay(
-        backStack = backStack,
-        onBack = { backStack.removeAt(backStack.lastIndex) },
-        entryDecorators = listOf(
-            rememberSaveableStateHolderNavEntryDecorator(),
-            rememberViewModelStoreNavEntryDecorator()
-        ),
-        entryProvider = entryProvider { entries(navigator) },
-        transitionSpec = {
-            slideInHorizontally(initialOffsetX = { it }) togetherWith
-                    slideOutHorizontally(targetOffsetX = { -it })
-        },
-        popTransitionSpec = {
-            slideInHorizontally(initialOffsetX = { -it }) togetherWith
-                    slideOutHorizontally(targetOffsetX = { it })
-        },
-        predictivePopTransitionSpec = {
-            slideInHorizontally(initialOffsetX = { -it }) togetherWith
-                    slideOutHorizontally(targetOffsetX = { it })
-        },
-    )
+    CompositionLocalProvider(LocalSnackbarController provides rememberSnackbarController()) {
+        decorations(backStack)
+        NavDisplay(
+            backStack = backStack,
+            onBack = { backStack.removeAt(backStack.lastIndex) },
+            entryDecorators = listOf(
+                rememberSaveableStateHolderNavEntryDecorator(),
+                rememberViewModelStoreNavEntryDecorator()
+            ),
+            entryProvider = entryProvider { entries(navigator) },
+            transitionSpec = {
+                slideInHorizontally(initialOffsetX = { it }) togetherWith
+                        slideOutHorizontally(targetOffsetX = { -it })
+            },
+            popTransitionSpec = {
+                slideInHorizontally(initialOffsetX = { -it }) togetherWith
+                        slideOutHorizontally(targetOffsetX = { it })
+            },
+            predictivePopTransitionSpec = {
+                slideInHorizontally(initialOffsetX = { -it }) togetherWith
+                        slideOutHorizontally(targetOffsetX = { it })
+            },
+        )
+    }
 }

@@ -1,19 +1,12 @@
 package org.listenbrainz.shared.viewmodel
 
+import org.listenbrainz.shared.ui.components.snackbar.SnackbarMessage
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.listenbrainz.shared.model.LinkedService
 import org.listenbrainz.shared.model.Metadata
 import org.listenbrainz.shared.model.RecommendationData
@@ -21,13 +14,9 @@ import org.listenbrainz.shared.model.RecommendationMetadata
 import org.listenbrainz.shared.model.ResponseError
 import org.listenbrainz.shared.model.Review
 import org.listenbrainz.shared.model.ReviewMetadata
-import org.listenbrainz.shared.model.SocialData
-import org.listenbrainz.shared.model.SocialUiState
-import org.listenbrainz.shared.model.TrackMetadata
 import org.listenbrainz.shared.model.feed.ReviewEntityType
 import org.listenbrainz.shared.repository.AppPreferences
 import org.listenbrainz.shared.repository.listens.ListensRepository
-import org.listenbrainz.shared.repository.remoteplayer.RemotePlaybackHandler
 import org.listenbrainz.shared.repository.social.SocialRepository
 import org.listenbrainz.shared.util.Resource
 import org.listenbrainz.shared.resources.Res
@@ -41,60 +30,12 @@ class SocialViewModel(
     private val repository: SocialRepository,
     private val listensRepository: ListensRepository,
     private val appPreferences: AppPreferences,
-    private val remotePlaybackHandler: RemotePlaybackHandler,
     private val ioDispatcher: CoroutineDispatcher,
-    private val defaultDispatcher: CoroutineDispatcher
-) : FollowUnfollowModel<SocialUiState>(repository, ioDispatcher) {
+) : BaseViewModel<Unit, ResponseError, SnackbarMessage>() {
 
-    private val inputSearchFollowerQuery = MutableStateFlow("")
+    override val uiState: StateFlow<Unit> = createUiStateFlow()
 
-    @OptIn(FlowPreview::class)
-    private val searchFollowerQuery =
-        inputSearchFollowerQuery.asStateFlow().debounce(500).distinctUntilChanged()
-    private val searchFollowerResult = MutableStateFlow<List<String>>(emptyList())
-
-    override val uiState: StateFlow<SocialUiState> = createUiStateFlow()
-
-    init {
-        viewModelScope.launch(defaultDispatcher) {
-            searchFollowerQuery.collectLatest { query ->
-                if (query.isEmpty()) return@collectLatest
-
-                val result = repository.getFollowers(appPreferences.username.get())
-                if (result.status == Resource.Status.SUCCESS) {
-                    searchFollowerResult.emit(
-                        result.data?.followers?.filter {
-                            it.startsWith(query, ignoreCase = true) || it.contains(
-                                query,
-                                ignoreCase = true
-                            )
-                        } ?: emptyList()
-                    )
-                } else {
-                    emitError(error = result.error)
-                }
-            }
-        }
-    }
-
-    override fun createUiStateFlow(): StateFlow<SocialUiState> =
-        combine(
-            searchFollowerResult,
-            errorFlow,
-            successMsgFlow
-        ) { searchResult, error, message ->
-            SocialUiState(searchResult, error, message)
-        }.stateIn(
-            viewModelScope,
-            SharingStarted.Eagerly,
-            SocialUiState()
-        )
-
-    fun searchUser(query: String) {
-        viewModelScope.launch {
-            inputSearchFollowerQuery.emit(query)
-        }
-    }
+    override fun createUiStateFlow(): StateFlow<Unit> = MutableStateFlow(Unit).asStateFlow()
 
     suspend fun isCritiqueBrainzLinked(): Boolean? {
         val result = listensRepository.getLinkedServices(
@@ -105,45 +46,6 @@ class SocialViewModel(
             emitError(result.error)
         }
         return result.data?.toLinkedServicesList()?.contains(LinkedService.CRITIQUEBRAINZ)
-    }
-
-    fun playListen(trackMetadata: TrackMetadata) {
-        val spotifyId = trackMetadata.additionalInfo?.spotifyId
-        if (spotifyId != null) {
-            val trackId = spotifyId.substringBefore('?').substringAfterLast('/').substringAfterLast(':')
-            if(trackId.isNotEmpty()){
-                remotePlaybackHandler.playUri(
-                    trackId = trackId,
-                    onFailure = { playFromYoutubeMusic(trackMetadata) }
-                )
-            }
-        } else {
-            playFromYoutubeMusic(trackMetadata)
-        }
-    }
-
-    private fun playFromYoutubeMusic(trackMetadata: TrackMetadata) {
-        viewModelScope.launch {
-            remotePlaybackHandler.apply {
-                playOnYoutube {
-                    withContext(ioDispatcher) {
-                        searchYoutubeMusicVideoId(
-                            trackMetadata.trackName
-                                ?: return@withContext Resource.Companion.failure(ResponseError.DoesNotExist()),
-                            trackMetadata.artistName.orEmpty()
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    fun play() {
-        remotePlaybackHandler.play()
-    }
-
-    fun pause() {
-        remotePlaybackHandler.pause()
     }
 
     fun recommend(metadata: Metadata) {
@@ -165,7 +67,7 @@ class SocialViewModel(
             if (result.status == Resource.Status.FAILED) {
                 emitError(result.error)
             } else if (result.status == Resource.Status.SUCCESS) {
-                emitMsg(Res.string.recommendation_greeting)
+                emitMsg(SnackbarMessage.success(Res.string.recommendation_greeting))
             }
         }
     }
@@ -191,7 +93,7 @@ class SocialViewModel(
             if (result.status == Resource.Status.FAILED) {
                 emitError(result.error)
             } else if (result.status == Resource.Status.SUCCESS) {
-                emitMsg(Res.string.personal_recommendation_greeting)
+                emitMsg(SnackbarMessage.success(Res.string.personal_recommendation_greeting))
             }
         }
     }
@@ -234,7 +136,7 @@ class SocialViewModel(
             if (result.status == Resource.Status.FAILED) {
                 emitError(result.error)
             } else if (result.status == Resource.Status.SUCCESS) {
-                emitMsg(Res.string.review_greeting)
+                emitMsg(SnackbarMessage.success(Res.string.review_greeting))
             }
         }
     }
@@ -250,19 +152,11 @@ class SocialViewModel(
             if (result.status == Resource.Status.FAILED) {
                 emitError(result.error)
             } else if (result.status == Resource.Status.SUCCESS) {
-                emitMsg(Res.string.pin_greeting)
+                emitMsg(SnackbarMessage.success(Res.string.pin_greeting))
             }
         }
     }
 
-    suspend fun getFollowers(): Resource<SocialData> {
-        val username = appPreferences.username.get()
-        return repository.getFollowers(username).also {
-            if (it.status == Resource.Status.FAILED) {
-                emitError(it.error)
-            }
-        }
-    }
     fun deleteListen(metadata: Metadata) {
         viewModelScope.launch(ioDispatcher) {
             val listenedAt = metadata.listenedAt
@@ -278,7 +172,7 @@ class SocialViewModel(
             if (result.status == Resource.Status.FAILED) {
                 emitError(result.error)
             } else if (result.status == Resource.Status.SUCCESS) {
-                emitMsg(Res.string.listen_deleted)
+                emitMsg(SnackbarMessage.success(Res.string.listen_deleted))
             }
 
         }

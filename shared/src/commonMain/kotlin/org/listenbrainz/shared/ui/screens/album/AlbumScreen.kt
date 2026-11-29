@@ -1,5 +1,6 @@
 package org.listenbrainz.shared.ui.screens.album
 
+import org.listenbrainz.shared.ui.components.snackbar.RegisterSnackbars
 import org.jetbrains.compose.resources.vectorResource
 import org.listenbrainz.shared.resources.Res
 import org.listenbrainz.shared.resources.lb_radio_play_button
@@ -24,7 +25,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -64,7 +64,6 @@ fun AlbumScreen(
     albumMbid: String,
     viewModel: AlbumViewModel = koinViewModel(),
     socialViewModel: SocialViewModel = koinViewModel(),
-    snackBarState: SnackbarHostState,
     topBarActions: TopBarActions
 ) {
     LaunchedEffect(Unit) {
@@ -74,17 +73,17 @@ fun AlbumScreen(
     AlbumScreen(
         uiState = uiState,
         socialViewModel = socialViewModel,
-        snackBarState = snackBarState,
         albumMbid = albumMbid,
         topBarActions = topBarActions
     )
+
+    socialViewModel.RegisterSnackbars()
 }
 
 @Composable
 private fun AlbumScreen(
     uiState: AlbumUiState,
     socialViewModel: SocialViewModel,
-    snackBarState: SnackbarHostState,
     albumMbid: String,
     topBarActions: TopBarActions
 ) {
@@ -147,10 +146,7 @@ private fun AlbumScreen(
                             ReviewsCard(
                                 reviewOfEntity = uiState.reviews,
                                 socialViewModel = socialViewModel,
-                                snackBarState = snackBarState,
                                 goToUserPage = {},
-                                onErrorShown = { socialViewModel.clearErrorFlow() },
-                                onMessageShown = { socialViewModel.clearMsgFlow() },
                                 albumMbid = albumMbid,
                                 albumName = uiState.name
                             )

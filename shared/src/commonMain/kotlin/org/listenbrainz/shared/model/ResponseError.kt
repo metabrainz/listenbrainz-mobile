@@ -1,11 +1,16 @@
 package org.listenbrainz.shared.model
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.vector.ImageVector
+import org.listenbrainz.shared.ui.components.snackbar.SnackbarColors
+import org.listenbrainz.shared.ui.components.snackbar.SnackbarMessage
+import org.listenbrainz.shared.ui.components.snackbar.SnackbarMessageDefaults
 import org.listenbrainz.shared.util.Resource
 
 /** These exceptions need to be handled in view-model, shown via UI and not just thrown.
  * @param genericToast Generic message for the error.
  * @param actualResponse Actual response given by the server.*/
-sealed class ResponseError(open val genericToast: String, open val actualResponse: String? = null) {
+sealed class ResponseError(open val genericToast: String, open val actualResponse: String? = null) : SnackbarMessage {
 
     // "User Some_User_That_Does_Not_Exist not found"
     data class DoesNotExist(
@@ -61,6 +66,13 @@ sealed class ResponseError(open val genericToast: String, open val actualRespons
 
     /** Simple function that returns the most suitable message to show the user.*/
     val toast: String get() = actualResponse ?: genericToast
+
+    override suspend fun message(): String = toast
+
+    override val icon: ImageVector get() = SnackbarMessageDefaults.errorIcon
+
+    @Composable
+    override fun colors(): SnackbarColors = SnackbarColors.error()
 
     /** Wrap this [ResponseError] in [Resource] with an optional parameter to add the actual response.*/
     fun <T> asResource(actualResponse: String? = null): Resource<T> {

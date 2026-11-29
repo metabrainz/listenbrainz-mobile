@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,13 +41,12 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
-import kotlinx.coroutines.CoroutineScope
 import org.listenbrainz.shared.model.AdditionalInfo
 import org.listenbrainz.shared.model.Metadata
-import org.listenbrainz.shared.model.ResponseError
 import org.listenbrainz.shared.model.TrackMetadata
 import org.listenbrainz.shared.model.feed.FeedEventType
 import org.listenbrainz.shared.model.feed.FeedListenArtist
+import org.listenbrainz.shared.ui.components.dialogs.SocialDropdownState
 import org.listenbrainz.shared.ui.screens.feed.SocialDropdownDefault
 import org.listenbrainz.shared.ui.theme.ListenBrainzTheme
 import org.listenbrainz.shared.util.thenIf
@@ -102,12 +102,11 @@ fun ListenCardSmall(
     onClick: () -> Unit,
 ) {
     Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(enabled = true) { onClick() },
+        modifier = modifier.fillMaxWidth(),
         shape = ListenBrainzTheme.shapes.listenCardSmall,
         shadowElevation = 4.dp,
-        color = color
+        color = color,
+        onClick = onClick,
     ) {
         val showTrailingContent = trailingContent != null
         Column {
@@ -249,15 +248,13 @@ fun ListenCardSmallDefault(
     color: Color = ListenBrainzTheme.colorScheme.level1,
     titleColor: Color = ListenBrainzTheme.colorScheme.listenText,
     subtitleColor: Color = titleColor.copy(alpha = 0.7f),
-    onDropdownError: suspend CoroutineScope.(error: ResponseError) -> Unit,
-    onDropdownSuccess: suspend CoroutineScope.(message: String) -> Unit,
     onRemoveFromPlaylist: (() -> Unit)? = null,
     goToArtistPage: (String) -> Unit,
     onDelete: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     metadata.trackMetadata?.let {
-        var isDropdownExpanded by remember { mutableStateOf(false) }
+        var socialDropdownState by rememberSaveable { mutableStateOf(SocialDropdownState.HIDDEN) }
 
         ListenCardSmall(
             modifier = modifier,
@@ -268,19 +265,19 @@ fun ListenCardSmallDefault(
             coverArtUrl = coverArtUrl,
             errorAlbumArt = errorAlbumArt,
             onDropdownIconClick = {
-                isDropdownExpanded = !isDropdownExpanded
+                socialDropdownState = SocialDropdownState.MENU
             },
             listenedAt = metadata.listenedAt ?: metadata.created,
             dropDown = {
-                SocialDropdownDefault(
-                    isExpanded = isDropdownExpanded,
-                    metadata = metadata,
-                    onError = onDropdownError,
-                    onSuccess = onDropdownSuccess,
-                    onRemoveFromPlaylist = onRemoveFromPlaylist,
-                    onDropdownDismiss = { isDropdownExpanded = !isDropdownExpanded },
-                    onDelete = onDelete
-                )
+                if (socialDropdownState != SocialDropdownState.HIDDEN) {
+                    SocialDropdownDefault(
+                        state = socialDropdownState,
+                        onStateChange = { socialDropdownState = it },
+                        metadata = metadata,
+                        onRemoveFromPlaylist = onRemoveFromPlaylist,
+                        onDelete = onDelete
+                    )
+                }
             },
             preCoverArtContent = preCoverArtContent,
             trailingContent = trailingContent,
@@ -314,15 +311,10 @@ private fun AlbumArt(
 ) {
     // Use this for previews
     AsyncImage(
-        model = ImageRequest.Builder(LocalPlatformContext.current)
-            .data(coverArtUrl)
-            .build(),
+        model = coverArtUrl,
         fallback = painterResource(errorAlbumArt),
         error = painterResource(errorAlbumArt),
-        modifier = modifier
-            .clip(GenericShape { size, _ ->
-                addRect(Rect(0f, 0f, size.width*0.95f, size.height))
-            }),
+        modifier = modifier,
         contentScale = ContentScale.Crop,
         placeholder = painterResource(errorAlbumArt),
         filterQuality = FilterQuality.Low,
@@ -408,8 +400,6 @@ private fun ListenCardSmallPreview() {
                     Text(text = "Blurb Content", color = ListenBrainzTheme.colorScheme.text)
                 }
             },
-            onDropdownSuccess = {},
-            onDropdownError = {},
             onDelete ={},
             onClick = {}
         )
@@ -437,8 +427,6 @@ private fun ListenCardSmallNoTrailingContentPreview() {
                     Text(text = "Blurb Content", color = ListenBrainzTheme.colorScheme.text)
                 }
             },
-            onDropdownError = {},
-            onDropdownSuccess = {},
             goToArtistPage = {},
             onClick = {},
             onDelete = {}

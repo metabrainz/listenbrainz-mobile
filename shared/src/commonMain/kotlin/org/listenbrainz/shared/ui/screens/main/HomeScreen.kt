@@ -1,5 +1,6 @@
 package org.listenbrainz.shared.ui.screens.main
 
+import org.listenbrainz.shared.ui.components.snackbar.SnackbarHostArea
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.EaseInOut
 import androidx.compose.animation.core.tween
@@ -15,11 +16,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material.BackdropValue
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.rememberBackdropScaffoldState
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,7 +58,6 @@ fun HomeScreen(
     val backdropScaffoldState =
         rememberBackdropScaffoldState(initialValue = BackdropValue.Revealed)
     var scrollToTopState by remember { mutableStateOf(false) }
-    val snackbarState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var showNavReorderOverlay by rememberSaveable { mutableStateOf(false) }
     val isLandScape = LocalWindowInfo.current.containerSize.let { it.width > it.height }
@@ -111,18 +107,7 @@ fun HomeScreen(
             }
         },
         snackbarHost = {
-            SnackbarHost(
-                modifier = Modifier.safeDrawingPadding(),
-                hostState = snackbarState
-            ) { snackbarData ->
-                Snackbar(
-                    snackbarData = snackbarData,
-                    containerColor = MaterialTheme.colorScheme.background,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    actionColor = MaterialTheme.colorScheme.inverseOnSurface,
-                    dismissActionContentColor = MaterialTheme.colorScheme.onSurface
-                )
-            }
+            SnackbarHostArea()
         },
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.captionBar
@@ -158,7 +143,6 @@ fun HomeScreen(
                                 }
                             }
                         },
-                        snackbarState = snackbarState,
                         dashBoardViewModel = dashBoardViewModel,
                         topAppBarActions = topBarActions,
                         settingsCallbacks = settingsCallbacks,

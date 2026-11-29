@@ -1,5 +1,8 @@
 package org.listenbrainz.shared.ui.screens.profile.createdforyou
 
+import org.listenbrainz.shared.viewmodel.PlaybackViewModel
+import org.listenbrainz.shared.ui.components.snackbar.SnackbarMessage
+import org.listenbrainz.shared.ui.components.snackbar.LocalSnackbarController
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +26,6 @@ import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.pullrefresh.PullRefreshIndicator
 import androidx.compose.material.pullrefresh.pullRefresh
 import androidx.compose.material.pullrefresh.rememberPullRefreshState
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,7 +53,6 @@ import com.valentinilk.shimmer.ShimmerBounds
 import com.valentinilk.shimmer.rememberShimmer
 import com.valentinilk.shimmer.shimmer
 import kotlinx.coroutines.launch
-import org.listenbrainz.shared.model.SocialUiState
 import org.listenbrainz.shared.model.userPlaylist.UserPlaylist
 import org.listenbrainz.shared.model.userPlaylist.UserPlaylists
 import org.listenbrainz.shared.model.playlist.AdditionalMetadataTrack
@@ -59,9 +60,7 @@ import org.listenbrainz.shared.model.playlist.PlaylistData
 import org.listenbrainz.shared.model.playlist.PlaylistTrack
 import org.listenbrainz.shared.model.playlist.TrackExtension
 import org.listenbrainz.shared.model.playlist.TrackExtensionData
-import org.listenbrainz.shared.ui.components.ErrorBar
 import org.listenbrainz.shared.ui.components.ListenCardSmallDefault
-import org.listenbrainz.shared.ui.components.SuccessBar
 import org.listenbrainz.shared.ui.screens.feed.RetryButton
 import org.listenbrainz.shared.ui.screens.profile.CreatedForTabUIState
 import org.listenbrainz.shared.ui.screens.profile.ProfileUiState
@@ -71,26 +70,21 @@ import org.listenbrainz.shared.util.VerticalSpacer
 import org.listenbrainz.shared.util.formatDurationSeconds
 import org.listenbrainz.shared.util.Utils.getCoverArtUrl
 import org.listenbrainz.shared.util.shareLink
-import org.listenbrainz.shared.viewmodel.SocialViewModel
 import org.listenbrainz.shared.viewmodel.UserViewModel
 
 @Composable
 fun CreatedForYouScreen(
-    snackbarState: SnackbarHostState,
-    socialViewModel: SocialViewModel,
+    playbackViewModel: PlaybackViewModel,
     userViewModel: UserViewModel,
     goToArtistPage: (String) -> Unit,
 ) {
     val uiState by userViewModel.uiState.collectAsState()
-    val scope = rememberCoroutineScope()
-    val socialUiState by socialViewModel.uiState.collectAsState()
+    val snackbarController = LocalSnackbarController.current
     CreatedForYouScreen(
         uiState = uiState,
         onPlaylistSaveClick = { playlist ->
             userViewModel.saveCreatedForPlaylist(playlist?.getPlaylistMBID()) {
-                scope.launch {
-                    snackbarState.showSnackbar(it)
-                }
+                snackbarController.show(SnackbarMessage.success(it))
             }
         },
         fetchCreatedForYouPlaylists = {
@@ -102,21 +96,11 @@ fun CreatedForYouScreen(
             it?.identifier?.let{ identifier->
                 shareLink(identifier)
             } ?: run {
-                scope.launch {
-                    snackbarState.showSnackbar("Link not found")
-                }
+                snackbarController.show(SnackbarMessage.error("Link not found"))
             }
         }, onTrackClick = {
-            it.toMetadata().trackMetadata?.let { it1 -> socialViewModel.playListen(it1) }
+            it.toMetadata().trackMetadata?.let { it1 -> playbackViewModel.playListen(it1) }
         }, goToArtistPage = goToArtistPage,
-        snackbarState = snackbarState,
-        socialUiState = socialUiState,
-        onErrorShown = {
-            socialViewModel.clearErrorFlow()
-        },
-        onMessageShown = {
-            socialViewModel.clearMsgFlow()
-        },
         onRetryDataFetch = {
             userViewModel.retryFetchAPlaylist(it.getPlaylistMBID())
         }
@@ -127,16 +111,12 @@ fun CreatedForYouScreen(
 @Composable
 private fun CreatedForYouScreen(
     uiState: ProfileUiState,
-    snackbarState: SnackbarHostState,
-    socialUiState: SocialUiState,
     fetchCreatedForYouPlaylists: suspend (Boolean) -> Unit,
     onPlaylistSaveClick: (UserPlaylist?) -> Unit,
     onPlayAllClick: () -> Unit,
     onShareClick: (UserPlaylist?) -> Unit,
     onTrackClick: (PlaylistTrack) -> Unit,
     goToArtistPage: (String) -> Unit,
-    onErrorShown: () -> Unit,
-    onMessageShown: () -> Unit,
     onRetryDataFetch: (UserPlaylist) -> Unit
 ) {
     var selectedPlaylist by remember {
@@ -360,12 +340,6 @@ private fun CreatedForYouScreen(
                                             caaReleaseMbid = playlist.extension.trackExtensionData.additionalMetadata.caaReleaseMbid,
                                             caaId = playlist.extension.trackExtensionData.additionalMetadata.caaId
                                         ),
-                                        onDropdownSuccess = { messsage ->
-                                            snackbarState.showSnackbar(messsage)
-                                        },
-                                        onDropdownError = { error ->
-                                            snackbarState.showSnackbar(error.toast)
-                                        },
                                         goToArtistPage = goToArtistPage,
                                         onClick =  {
                                             onTrackClick(playlist)
@@ -404,14 +378,6 @@ private fun CreatedForYouScreen(
             state = pullRefreshState
         )
     }
-
-    ErrorBar(error = socialUiState.error, onErrorShown = onErrorShown)
-
-    SuccessBar(
-        resId = socialUiState.successMsgId,
-        onMessageShown = onMessageShown,
-        snackbarState = snackbarState
-    )
 }
 
 @Composable
@@ -608,15 +574,11 @@ fun CreatedForScreenPreview() {
                 )
             ),
             fetchCreatedForYouPlaylists = {},
-            snackbarState = SnackbarHostState(),
-            socialUiState = SocialUiState(),
             onPlaylistSaveClick = {},
             onPlayAllClick = {},
             onShareClick = {},
             onTrackClick = {},
             goToArtistPage = {},
-            onErrorShown = {},
-            onMessageShown = {},
             onRetryDataFetch = {}
         )
     }

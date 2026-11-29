@@ -1,5 +1,7 @@
 package org.listenbrainz.shared.ui.screens.profile
 
+import org.listenbrainz.shared.viewmodel.PlaybackViewModel
+import org.listenbrainz.shared.ui.components.snackbar.RegisterSnackbars
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -21,7 +23,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material3.ElevatedSuggestionChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,7 +58,6 @@ import org.listenbrainz.shared.viewmodel.UserViewModel
 @Composable
 fun BaseProfileScreen(
     username: String,
-    snackbarState: SnackbarHostState,
     scrollRequestState: Boolean,
     onScrollToTop: (suspend () -> Unit) -> Unit,
     viewModel: UserViewModel = koinViewModel(),
@@ -65,10 +65,18 @@ fun BaseProfileScreen(
     feedViewModel: FeedViewModel = koinViewModel(),
     listensViewModel: ListensViewModel = koinViewModel(),
     socialViewModel: SocialViewModel = koinViewModel(),
+    playbackViewModel: PlaybackViewModel = koinViewModel(),
     playlistDataViewModel: PlaylistDataViewModel = koinViewModel(),
     goToPlaylist: (String) -> Unit,
     goToArtistPage: (String) -> Unit,
 ) {
+    viewModel.RegisterSnackbars()
+    feedViewModel.RegisterSnackbars()
+    listensViewModel.RegisterSnackbars()
+    socialViewModel.RegisterSnackbars()
+    playbackViewModel.RegisterSnackbars()
+    playlistDataViewModel.RegisterSnackbars()
+
     val uiState by viewModel.uiState.collectAsState()
     val pagerState = rememberPagerState { ProfileScreenTab.entries.size }
     val currentTab by remember {
@@ -218,9 +226,9 @@ fun BaseProfileScreen(
                         scrollRequestState = false,
                         userViewModel = viewModel,
                         onScrollToTop = {},
-                        snackbarState = snackbarState,
                         username = username,
                         socialViewModel = socialViewModel,
+                        playbackViewModel = playbackViewModel,
                         viewModel = listensViewModel,
                         goToArtistPage = goToArtistPage,
                         goToUserProfile = goToUserProfile,
@@ -230,8 +238,7 @@ fun BaseProfileScreen(
                 ProfileScreenTab.STATS.index ->
                     StatsScreen(
                         username = username,
-                        snackbarState = snackbarState,
-                        socialViewModel = socialViewModel,
+                        playbackViewModel = playbackViewModel,
                         viewModel = viewModel,
                         goToArtistPage = goToArtistPage
                     )
@@ -239,8 +246,7 @@ fun BaseProfileScreen(
 
                 ProfileScreenTab.TASTE.index ->
                     TasteScreen(
-                        snackbarState = snackbarState,
-                        socialViewModel = socialViewModel,
+                        playbackViewModel = playbackViewModel,
                         feedViewModel = feedViewModel,
                         viewModel = viewModel,
                         goToArtistPage = goToArtistPage
@@ -249,7 +255,6 @@ fun BaseProfileScreen(
 
                 ProfileScreenTab.PLAYLISTS.index ->
                     UserPlaylistScreen(
-                        snackbarState = snackbarState,
                         userViewModel = viewModel,
                         playlistViewModel = playlistDataViewModel,
                         goToPlaylist
@@ -258,10 +263,9 @@ fun BaseProfileScreen(
 
                 ProfileScreenTab.CREATED_FOR_YOU.index ->
                     CreatedForYouScreen(
-                        snackbarState = snackbarState,
                         userViewModel = viewModel,
                         goToArtistPage = goToArtistPage,
-                        socialViewModel = socialViewModel
+                        playbackViewModel = playbackViewModel
                     )
 
             }

@@ -1,5 +1,6 @@
 package org.listenbrainz.shared.viewmodel
 
+import org.listenbrainz.shared.ui.components.snackbar.SnackbarMessage
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineDispatcher
@@ -37,7 +38,7 @@ class ListensViewModel(
     private val socketRepository: SocketRepository,
     private val remotePlaybackHandler: RemotePlaybackHandler,
     private val ioDispatcher: CoroutineDispatcher,
-) : BaseViewModel<ListensUiState>() {
+) : BaseViewModel<ListensUiState, ResponseError, SnackbarMessage>() {
 
     private val isNotificationServiceAllowed = MutableStateFlow(appPreferences.isNotificationServiceAllowed)
     private val isLoading = MutableStateFlow(true)
@@ -79,9 +80,8 @@ class ListensViewModel(
             listensFlow,
             createListeningNowUiStateFlow(),
             isLoading,
-            errorFlow,
-        ){ listens, listeningNowState, isLoading, error ->
-            ListensUiState(listens, listeningNowState, isLoading, error)
+        ){ listens, listeningNowState, isLoading ->
+            ListensUiState(listens, listeningNowState, isLoading)
         }.stateIn(
             viewModelScope,
             SharingStarted.Eagerly,
@@ -212,7 +212,7 @@ class ListensViewModel(
                 listensFlow.emit(response.data?.payload?.listens ?: emptyList())
             }
             FAILED -> {
-                errorFlow.emit(response.error)
+                emitError(response.error)
             }
             else -> throw IllegalStateException()
         }
