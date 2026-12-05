@@ -19,10 +19,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -59,6 +63,7 @@ import org.listenbrainz.shared.model.user.UserListeningActivity
 import org.listenbrainz.shared.util.Resource
 
 class UserViewModel(
+    private val profileUsername: String?,
     val appPreferences: AppPreferences,
     private val userRepository: UserRepository,
     private val listensRepository: ListensRepository,
@@ -75,10 +80,13 @@ class UserViewModel(
             SharingStarted.Eagerly,
             null
         )
-    private val userSession = MutableStateFlow<ProfileUserSession?>(null)
-    private val isLoggedInUser = userSession
-        .map { it?.username == appPreferences.username.get() }
 
+    private val profileUsernames: Flow<String> = if (profileUsername != null) {
+        flowOf(profileUsername)
+    } else {
+        appPreferences.username.getFlow()
+    }
+    private val userSession = MutableStateFlow<ProfileUserSession?>(null)
 
     //Semaphore to limit the number of concurrent cover art fetches
     private val coverArtSemaphore = Semaphore(2)
@@ -238,6 +246,15 @@ class UserViewModel(
         }
     }
 
+    fun setProfileFollowed(followed: Boolean) {
+        val username = userSession.value?.username ?: return
+        if (followed) {
+            followUser(username)
+        } else {
+            unfollowUser(username)
+        }
+    }
+
     private fun updateFollowState(username: String, isFollowing: Boolean) {
         val updatedFollowers = listenStateFlow.value.followers?.map { (user, status) ->
             if (user == username) user to isFollowing else user to status
@@ -245,16 +262,19 @@ class UserViewModel(
         val updatedFollowing = listenStateFlow.value.following?.map { (user, status) ->
             if (user == username) user to isFollowing else user to status
         }
+        val isProfileUser = username == userSession.value?.username
         listenStateFlow.value = listenStateFlow.value.copy(
             followers = updatedFollowers,
             following = updatedFollowing,
-            isFollowing = isFollowing
+            isFollowing = if (isProfileUser) {
+                isFollowing
+            } else {
+                listenStateFlow.value.isFollowing
+            }
         )
     }
 
-    fun updateUser(username: String) {
-        if (userSession.value?.username == username) return
-
+    private fun startSession(username: String) {
         userSession.value?.scope?.cancel()
         // Reset before publishing the new session so its loads never see the previous user's state.
         listenStateFlow.value = ListensTabUiState(recentListens = recentListensPager)
@@ -708,11 +728,12 @@ class UserViewModel(
     override fun createUiStateFlow(): StateFlow<ProfileUiState> {
         return combine(
             loggedInUser,
-            isLoggedInUser,
-        ) { loggedInUser, isSelf ->
+            userSession,
+        ) { loggedInUser, session ->
             ProfileUiState(
+                username = session?.username,
                 loggedInUser = loggedInUser,
-                isSelf = isSelf,
+                isSelf = session != null && session.username == loggedInUser,
             )
         }.stateIn(
             viewModelScope,
@@ -740,6 +761,15 @@ class UserViewModel(
         session.launchLoad(key = tabState) {
             fetch(session.username)
         }
+    }
+
+    // Last in the class so every state flow it resets is initialised before the first session starts.
+    init {
+        profileUsernames
+            .filter { it.isNotEmpty() }
+            .distinctUntilChanged()
+            .onEach(::startSession)
+            .launchIn(viewModelScope)
     }
 
     // Tabs load only once someone collects them, so off-screen pager pages don't fetch eagerly.

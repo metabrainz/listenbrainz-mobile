@@ -92,15 +92,15 @@ private val ChartShape = RoundedCornerShape(10.dp)
 
 @Composable
 fun StatsScreen(
-    username: String?,
     viewModel: UserViewModel,
     playbackViewModel: PlaybackViewModel,
     goToArtistPage: (String) -> Unit
 ) {
+    val profileUiState by viewModel.uiState.collectAsState()
     val uiState by viewModel.statsTabUiState.collectAsState()
 
     StatsScreen(
-        username = username,
+        username = profileUiState.username,
         uiState = uiState,
         onRangeSelected = viewModel::selectStatsRange,
         onDataScopeSelected = viewModel::selectStatsDataScope,

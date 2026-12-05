@@ -33,6 +33,16 @@ val sharedViewModelModule = module {
     viewModel { PlaybackViewModel(get(),get(named(IO_DISPATCHER))) }
     viewModel { FeedViewModel(get(),get(),get(),get(),get(named(IO_DISPATCHER)),get(named(DEFAULT_DISPATCHER))) }
     viewModel { SearchViewModel(get(),get(),get(),get(),get(named(IO_DISPATCHER)),get(named(DEFAULT_DISPATCHER))) }
-    viewModel { UserViewModel(get(),get(),get(),get(),get(),get(named(IO_DISPATCHER))) }
+    viewModel { params ->
+        UserViewModel(
+            profileUsername = params.getOrNull(),
+            appPreferences = get(),
+            userRepository = get(),
+            listensRepository = get(),
+            socialRepository = get(),
+            playlistDataRepository = get(),
+            ioDispatcher = get(named(IO_DISPATCHER))
+        )
+    }
     viewModel { LoginViewModel(get(),get(),get(named(IO_DISPATCHER))) }
 }

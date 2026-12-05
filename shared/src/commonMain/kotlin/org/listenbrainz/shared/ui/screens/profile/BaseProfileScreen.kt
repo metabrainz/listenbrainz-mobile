@@ -54,11 +54,11 @@ import org.listenbrainz.shared.viewmodel.UserViewModel
 
 @Composable
 fun BaseProfileScreen(
-    username: String,
     scrollRequestState: Boolean,
     onScrollToTop: (suspend () -> Unit) -> Unit,
-    viewModel: UserViewModel = koinViewModel(),
+    viewModel: UserViewModel,
     goToUserProfile: (String) -> Unit,
+    goToOwnProfile: () -> Unit,
     socialViewModel: SocialViewModel = koinViewModel(),
     playbackViewModel: PlaybackViewModel = koinViewModel(),
     playlistDataViewModel: PlaylistDataViewModel = koinViewModel(),
@@ -74,11 +74,6 @@ fun BaseProfileScreen(
     val pagerState = rememberPagerState { ProfileScreenTab.entries.size }
 
     val scope = rememberCoroutineScope()
-
-    LaunchedEffect(username) {
-        if (username.isNotEmpty())
-            viewModel.updateUser(username)
-    }
 
     Column {
         Row(
@@ -132,13 +127,12 @@ fun BaseProfileScreen(
                                 Icons.Default.Home,
                                 contentDescription = "",
                                 tint = new_app_bg_light,
-                                modifier = Modifier.clickable {
-                                    goToUserProfile(username)
-                                })
+                                modifier = Modifier.clickable(onClick = goToOwnProfile)
+                            )
                         }
                     }
                     Text(
-                        username, color = when (uiState.isSelf) {
+                        uiState.username.orEmpty(), color = when (uiState.isSelf) {
                             true -> Color.White
                             false -> Color.Black
                         }, modifier = Modifier.padding(start = 8.dp)
@@ -203,7 +197,6 @@ fun BaseProfileScreen(
                         scrollRequestState = false,
                         userViewModel = viewModel,
                         onScrollToTop = {},
-                        username = username,
                         socialViewModel = socialViewModel,
                         playbackViewModel = playbackViewModel,
                         goToArtistPage = goToArtistPage,
@@ -213,7 +206,6 @@ fun BaseProfileScreen(
 
                 ProfileScreenTab.STATS.index ->
                     StatsScreen(
-                        username = username,
                         playbackViewModel = playbackViewModel,
                         viewModel = viewModel,
                         goToArtistPage = goToArtistPage

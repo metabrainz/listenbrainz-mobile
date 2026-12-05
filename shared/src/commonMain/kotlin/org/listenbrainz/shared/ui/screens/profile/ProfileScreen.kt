@@ -30,12 +30,12 @@ import org.listenbrainz.shared.viewmodel.UserViewModel
 
 @Composable
 fun ProfileScreen(
-    viewModel: UserViewModel = koinViewModel(),
+    viewModel: UserViewModel,
     scrollRequestState: Boolean,
     onScrollToTop: (suspend () -> Unit) -> Unit,
-    username: String?,
     topBarActions: TopBarActions,
     goToUserProfile: (String) -> Unit,
+    goToOwnProfile: () -> Unit,
     goToArtistPage: (String) -> Unit,
     goToPlaylist: (String) -> Unit,
     socialViewModel: SocialViewModel = koinViewModel(),
@@ -50,7 +50,6 @@ fun ProfileScreen(
 
     val uiState by viewModel.uiState.collectAsState()
     val loginStatus by viewModel.loginStatusFlow.collectAsState()
-    val loggedInUser = uiState.loggedInUser
 
     Column {
         TopBar(
@@ -67,28 +66,32 @@ fun ProfileScreen(
                 fadeIn() togetherWith fadeOut()
             }
         ) { status ->
-            if (status == null) {
-                LoadingAnimation()
-            } else if (status == STATUS_LOGGED_IN && (!username.isNullOrEmpty() || !loggedInUser.isNullOrEmpty())) {
-                BaseProfileScreen(
-                    username = username ?: loggedInUser!!,
-                    onScrollToTop = onScrollToTop,
-                    scrollRequestState = scrollRequestState,
-                    goToUserProfile = goToUserProfile,
-                    goToArtistPage = goToArtistPage,
-                    goToPlaylist = goToPlaylist,
-                    socialViewModel = socialViewModel,
-                )
-            } else {
-                val scope = rememberCoroutineScope()
-                LoginCard(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .wrapContentHeight(),
-                ) {
-                    scope.launch {
-                        goToUserProfile(viewModel.appPreferences.username.get())
-                    }
+            when (status) {
+                null -> {
+                    LoadingAnimation()
+                }
+                STATUS_LOGGED_IN if uiState.username == null -> {
+                    LoadingAnimation()
+                }
+                STATUS_LOGGED_IN -> {
+                    BaseProfileScreen(
+                        viewModel = viewModel,
+                        onScrollToTop = onScrollToTop,
+                        scrollRequestState = scrollRequestState,
+                        goToUserProfile = goToUserProfile,
+                        goToOwnProfile = goToOwnProfile,
+                        goToArtistPage = goToArtistPage,
+                        goToPlaylist = goToPlaylist,
+                        socialViewModel = socialViewModel,
+                    )
+                }
+                else -> {
+                    LoginCard(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .wrapContentHeight(),
+                        onLoginFinished = goToOwnProfile
+                    )
                 }
             }
         }

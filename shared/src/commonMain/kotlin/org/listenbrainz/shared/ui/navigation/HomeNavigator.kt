@@ -60,7 +60,7 @@ class HomeNavigator internal constructor(
         if (tab == currentTab) {
             val stack = tabStacks.getValue(tab)
             if (stack.size == 1) return true
-            while (stack.size > 1) stack.removeAt(stack.lastIndex)
+            stack.popAbove(0)
         } else {
             if (currentStack.lastOrNull() == NavigationItem.SettingsScreen) {
                 currentStack.removeAt(currentStack.lastIndex)
@@ -68,6 +68,25 @@ class HomeNavigator internal constructor(
             selectedTabRoute.value = tab.route
         }
         return false
+    }
+
+    fun showOwnProfile(loggedInUsername: String?) {
+        val ownProfileIndex = currentStack.indexOfLast { key ->
+            key == NavigationItem.ProfileScreen() ||
+                key == NavigationItem.ProfileScreen(loggedInUsername)
+        }
+        if (ownProfileIndex >= 0) {
+            currentStack.popAbove(ownProfileIndex)
+        } else {
+            selectedTabRoute.value = AppNavigationItem.Profile.route
+            tabStacks.getValue(AppNavigationItem.Profile).popAbove(0)
+        }
+    }
+
+    private fun NavBackStack<NavKey>.popAbove(index: Int) {
+        while (lastIndex > index) {
+            removeAt(lastIndex)
+        }
     }
 }
 

@@ -26,6 +26,7 @@ import org.listenbrainz.shared.ui.screens.profile.stats.StatsRange
 import org.listenbrainz.shared.util.Resource
 
 data class ProfileUiState(
+    val username: String? = null,
     val loggedInUser: String? = null,
     val isSelf: Boolean = false,
 )

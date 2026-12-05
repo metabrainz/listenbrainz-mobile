@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import org.koin.compose.viewmodel.koinViewModel
+import org.koin.core.parameter.parametersOf
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.ViewModelStoreProvider
@@ -53,6 +55,10 @@ fun AppNavigation(
         navigator.navigate(NavigationItem.ProfileScreen(username))
     }
 
+    fun goToOwnProfile() {
+        navigator.showOwnProfile(dashboardUiState.username)
+    }
+
     fun goToArtistPage(mbid: String) {
         navigator.navigate(NavigationItem.ArtistScreen(mbid))
     }
@@ -84,10 +90,11 @@ fun AppNavigation(
         }
         entry<NavigationItem.ProfileScreen> { key ->
             ProfileScreen(
+                viewModel = koinViewModel { parametersOf(key.username) },
                 onScrollToTop = onScrollToTop,
                 scrollRequestState = scrollRequestState,
-                username = key.username ?: dashboardUiState.username,
                 goToUserProfile = ::goToUserProfile,
+                goToOwnProfile = ::goToOwnProfile,
                 goToArtistPage = ::goToArtistPage,
                 goToPlaylist = ::goToPlaylist,
                 topBarActions = topAppBarActions,

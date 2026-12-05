@@ -129,7 +129,6 @@ fun ListensScreen(
     playbackViewModel: PlaybackViewModel,
     scrollRequestState: Boolean,
     onScrollToTop: (suspend () -> Unit) -> Unit,
-    username: String?,
     goToArtistPage: (String) -> Unit,
     goToUserProfile: (String) -> Unit,
 ) {
@@ -140,12 +139,13 @@ fun ListensScreen(
         uiState = uiState,
         isSelf = profileUiState.isSelf,
         loggedInUser = profileUiState.loggedInUser,
-        username = username,
+        username = profileUiState.username,
         scrollRequestState = scrollRequestState,
         onScrollToTop = onScrollToTop,
         onRefresh = userViewModel::refreshListensTab,
         playListen = playbackViewModel::playListen,
         onDeleteListen = socialViewModel::deleteListen,
+        onProfileFollowChange = userViewModel::setProfileFollowed,
         onFollowButtonClick = { targetUsername, isFollowing ->
             if (isFollowing) {
                 userViewModel.unfollowUser(targetUsername)
@@ -170,6 +170,7 @@ fun ListensScreen(
     onRefresh: () -> Unit,
     playListen: (TrackMetadata) -> Unit,
     onDeleteListen: (Metadata) -> Unit,
+    onProfileFollowChange: (followed: Boolean) -> Unit,
     onFollowButtonClick: (username: String?, isFollowing: Boolean) -> Unit,
     goToArtistPage: (String) -> Unit,
     goToUserProfile: (String) -> Unit,
@@ -220,6 +221,7 @@ fun ListensScreen(
                 shimmer = shimmerInstance,
                 playListen = playListen,
                 onDeleteListen = onDeleteListen,
+                onProfileFollowChange = onProfileFollowChange,
                 onFollowButtonClick = onFollowButtonClick,
                 goToArtistPage = goToArtistPage,
                 goToUserProfile = goToUserProfile,
@@ -265,6 +267,7 @@ private fun ListensTabContent(
     shimmer: Shimmer,
     playListen: (TrackMetadata) -> Unit,
     onDeleteListen: (Metadata) -> Unit,
+    onProfileFollowChange: (followed: Boolean) -> Unit,
     onFollowButtonClick: (username: String?, isFollowing: Boolean) -> Unit,
     goToArtistPage: (String) -> Unit,
     goToUserProfile: (String) -> Unit,
@@ -434,7 +437,7 @@ private fun ListensTabContent(
                             isSelf = isSelf,
                             isFollowing = uiState.isFollowing,
                             onFollowButtonClick = {
-                                onFollowButtonClick(username, uiState.isFollowing)
+                                onProfileFollowChange(!uiState.isFollowing)
                             },
                             onMusicBrainzButtonClick = { openUri ->
                                 try {
@@ -1451,6 +1454,7 @@ private fun ListensScreenPreview(uiState: ListensTabUiState) {
             onRefresh = {},
             playListen = {},
             onDeleteListen = {},
+            onProfileFollowChange = {},
             onFollowButtonClick = { _, _ -> },
             goToArtistPage = {},
             goToUserProfile = {},
