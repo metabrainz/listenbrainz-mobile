@@ -66,7 +66,7 @@ import androidx.compose.ui.unit.sp
 import org.koin.compose.viewmodel.koinViewModel
 import kotlinx.coroutines.launch
 import org.listenbrainz.shared.ui.components.LoadingAnimation
-import org.listenbrainz.shared.ui.screens.feed.RetryButton
+import org.listenbrainz.shared.ui.components.ErrorState
 import org.listenbrainz.shared.util.showToast
 import org.listenbrainz.shared.ui.theme.ListenBrainzTheme
 import org.listenbrainz.shared.ui.theme.lb_orange
@@ -150,11 +150,14 @@ fun CreateEditPlaylistScreen(
                                 )
                             else {
                                 Box(modifier = Modifier.fillMaxSize()) {
-                                    RetryButton(
-                                        modifier = Modifier.align(Alignment.Center)
-                                    ) {
-                                        viewModel.getInitialDataInCreatePlaylistScreen(mbid)
-                                    }
+                                    ErrorState(
+                                        modifier = Modifier.align(Alignment.Center),
+                                        error = null,
+                                        title = "Couldn't load this playlist",
+                                        onRetry = {
+                                            viewModel.getInitialDataInCreatePlaylistScreen(mbid)
+                                        }
+                                    )
                                 }
                             }
                         } else {

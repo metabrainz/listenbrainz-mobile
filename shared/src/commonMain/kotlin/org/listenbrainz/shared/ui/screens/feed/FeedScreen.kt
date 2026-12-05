@@ -39,8 +39,6 @@ import androidx.compose.material.icons.rounded.Done
 import androidx.compose.material.pullrefresh.PullRefreshIndicator
 import androidx.compose.material.pullrefresh.pullRefresh
 import androidx.compose.material.pullrefresh.rememberPullRefreshState
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
@@ -86,8 +84,10 @@ import org.listenbrainz.shared.model.feed.FeedEvent
 import org.listenbrainz.shared.model.feed.FeedEventType
 import org.listenbrainz.shared.model.feed.FeedListenArtist
 import org.listenbrainz.shared.model.feed.ReviewEntityType
+import org.listenbrainz.shared.ui.components.ErrorState
 import org.listenbrainz.shared.ui.components.ListenCardSmall
 import org.listenbrainz.shared.ui.components.NavigationChips
+import org.listenbrainz.shared.ui.components.RetryButton
 import org.listenbrainz.shared.ui.components.TitleAndSubtitle
 import org.listenbrainz.shared.ui.components.dialogs.Dialog
 import org.listenbrainz.shared.ui.components.dialogs.PersonalRecommendationDialog
@@ -98,6 +98,7 @@ import org.listenbrainz.shared.ui.navigation.TopBar
 import org.listenbrainz.shared.ui.navigation.TopBarActions
 import org.listenbrainz.shared.ui.theme.ListenBrainzTheme
 import org.listenbrainz.shared.util.PreviewSurface
+import org.listenbrainz.shared.util.toResponseError
 import org.listenbrainz.shared.util.SHIMMER_ITEM_COUNT
 import org.listenbrainz.shared.util.isLoadingFirstPage
 import org.listenbrainz.shared.viewmodel.FeedViewModel
@@ -332,14 +333,18 @@ fun FeedScreen(
                 }
             }
 
-            if (myFeedPagingData.itemCount == 0 && myFeedPagingData.loadState.refresh is LoadState.Error) {
-                RetryButton(
+            val myFeedRefreshState = myFeedPagingData.loadState.refresh
+            if (myFeedPagingData.itemCount == 0 && myFeedRefreshState is LoadState.Error) {
+                ErrorState(
                     modifier = Modifier.align(Alignment.Center),
-                ) {
-                    myFeedPagingData.retry()
-                    similarListensPagingData.retry()
-                    followListensPagingData.retry()
-                }
+                    error = myFeedRefreshState.toResponseError(),
+                    title = "Couldn't load your feed",
+                    onRetry = {
+                        myFeedPagingData.retry()
+                        similarListensPagingData.retry()
+                        followListensPagingData.retry()
+                    }
+                )
             }
 
             Column(Modifier
@@ -993,21 +998,6 @@ fun ShimmerListensItem(
         }
     }
 
-}
-
-@Composable
-fun RetryButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Button(
-        modifier = modifier,
-        onClick = onClick,
-        colors = ButtonDefaults.buttonColors(containerColor = ListenBrainzTheme.colorScheme.lbSignature)
-    ) {
-        Text(
-            text = "Retry",
-            color = ListenBrainzTheme.colorScheme.onLbSignature,
-            fontWeight = FontWeight.Medium
-        )
-    }
 }
 
 @Composable

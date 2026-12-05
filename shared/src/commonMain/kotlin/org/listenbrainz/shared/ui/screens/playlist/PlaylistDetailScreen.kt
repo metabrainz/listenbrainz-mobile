@@ -86,7 +86,8 @@ import org.listenbrainz.shared.ui.components.dialogs.DialogPositiveButton
 import org.listenbrainz.shared.ui.components.dialogs.DialogText
 import org.listenbrainz.shared.ui.navigation.TopBar
 import org.listenbrainz.shared.ui.navigation.TopBarActions
-import org.listenbrainz.shared.ui.screens.feed.RetryButton
+import org.listenbrainz.shared.ui.components.EmptyState
+import org.listenbrainz.shared.ui.components.ErrorState
 import org.listenbrainz.shared.ui.screens.profile.createdforyou.formatDateLegacy
 import org.listenbrainz.shared.ui.theme.ListenBrainzTheme
 import org.listenbrainz.shared.ui.theme.lb_purple
@@ -185,18 +186,14 @@ fun PlaylistDetailScreen(
                                 }
                             )
                         } else {
-                            Column(
+                            ErrorState(
                                 modifier = Modifier.align(Alignment.Center),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                HelperText(
-                                    modifier = Modifier.padding(16.dp),
-                                    text = "Couldn't load the playlist data"
-                                )
-                                RetryButton() {
+                                error = null,
+                                title = "Couldn't load this playlist",
+                                onRetry = {
                                     playlistViewModel.getDataInPlaylistScreen(playlistMBID)
                                 }
-                            }
+                            )
                         }
                     }
                 }
@@ -552,9 +549,9 @@ private fun PlaylistDetailContent(
             }
             item {
                 if (playlistDetailUIState.playlistData?.track?.size == 0) {
-                    HelperText(
-                        modifier = Modifier.padding(16.dp),
-                        text = "No tracks found"
+                    EmptyState(
+                        title = "No tracks yet",
+                        message = "Tracks added to this playlist will show up here."
                     )
                 }
             }
@@ -785,22 +782,6 @@ fun PlaylistDuplicateConfirmationDialog(onDismiss: () -> Unit, onSave: () -> Uni
 
 data class DraggableItem(val index: Int)
 
-
-@Composable
-fun HelperText(
-    modifier: Modifier,
-    text: String
-) {
-    Text(
-        text = text,
-        modifier = modifier,
-        style = TextStyle(
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Medium
-        ),
-        color = ListenBrainzTheme.colorScheme.listenText.copy(alpha = 0.8f)
-    )
-}
 
 @Preview(showBackground = true)
 @Preview(showBackground = true, uiMode = UI_MODE_NIGHT_YES)
