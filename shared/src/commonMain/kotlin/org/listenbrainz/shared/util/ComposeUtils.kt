@@ -22,6 +22,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.DisposableEffectResult
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.snapshots.SnapshotStateMap
@@ -41,6 +42,10 @@ import androidx.paging.PagingDataEvent
 import androidx.paging.PagingDataPresenter
 import androidx.paging.compose.LazyPagingItems
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterIsInstance
+import org.listenbrainz.shared.model.ResponseError
+import org.listenbrainz.shared.ui.components.snackbar.LocalSnackbarController
 import org.listenbrainz.shared.ui.theme.ListenBrainzTheme
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -115,6 +120,27 @@ const val SHIMMER_ITEM_COUNT = 60
 
 val LazyPagingItems<*>.isLoadingFirstPage: Boolean
     get() = loadState.refresh is LoadState.Loading && itemCount == 0
+
+fun LoadState.Error.toResponseError(): ResponseError =
+    (error as? PagingLoadException)?.responseError
+        ?: ResponseError.Unknown(actualResponse = error.message)
+
+// A failed refresh keeps the old items on screen, so a snackbar is the only place its error can show.
+@Composable
+fun RefreshFailureSnackbar(items: LazyPagingItems<*>) {
+    val snackbarController = LocalSnackbarController.current
+    LaunchedEffect(items) {
+        snapshotFlow { items.loadState.refresh }
+            // The state found on (re)entering composition was already reported when it happened.
+            .drop(1)
+            .filterIsInstance<LoadState.Error>()
+            .collect { refresh ->
+                if (items.itemCount > 0) {
+                    snackbarController.show(refresh.toResponseError())
+                }
+            }
+    }
+}
 
 fun Modifier.consumeHorizontalDrag(enabled: Boolean = true) = composed {
     draggable(

@@ -8,6 +8,7 @@ import org.listenbrainz.shared.model.ResponseError
 import org.listenbrainz.shared.repository.feed.FeedRepository
 import org.listenbrainz.shared.util.Resource
 import kotlin.time.Clock
+import org.listenbrainz.shared.util.PagingLoadException
 
 class SimilarListensPagingSource(
     private val username: suspend () -> String,
@@ -26,7 +27,7 @@ class SimilarListensPagingSource(
         if (username.isEmpty()) {
             val error = ResponseError.Unauthorised(actualResponse = "Login to access feed.")
             onError(error)
-            return LoadResult.Error(Exception(error.toast))
+            return LoadResult.Error(PagingLoadException(error))
         }
         
         val result = withContext(ioDispatcher) {
@@ -58,7 +59,7 @@ class SimilarListensPagingSource(
             }
             else -> {
                 onError(result.error)
-                LoadResult.Error(Exception(result.error?.toast))
+                LoadResult.Error(PagingLoadException(result.error))
             }
             
         }
