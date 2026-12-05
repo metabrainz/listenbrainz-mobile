@@ -35,9 +35,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
+import androidx.paging.LoadState
 import androidx.paging.PagingData
 import androidx.paging.PagingDataEvent
 import androidx.paging.PagingDataPresenter
+import androidx.paging.compose.LazyPagingItems
 import kotlinx.coroutines.CoroutineScope
 import org.listenbrainz.shared.ui.theme.ListenBrainzTheme
 
@@ -108,6 +110,11 @@ fun <T : Any> PagingData<T>.snapshot(): List<T> {
 
     return pagingDataPresenter.snapshot().items
 }
+
+const val SHIMMER_ITEM_COUNT = 60
+
+val LazyPagingItems<*>.isLoadingFirstPage: Boolean
+    get() = loadState.refresh is LoadState.Loading && itemCount == 0
 
 fun Modifier.consumeHorizontalDrag(enabled: Boolean = true) = composed {
     draggable(

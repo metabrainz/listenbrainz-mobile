@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -19,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.ExperimentalMaterialApi
@@ -30,9 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -41,7 +39,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,6 +63,7 @@ import org.listenbrainz.shared.ui.screens.profile.CreatedForTabUIState
 import org.listenbrainz.shared.ui.screens.profile.ProfileUiState
 import org.listenbrainz.shared.ui.theme.ListenBrainzTheme
 import org.listenbrainz.shared.util.Log
+import org.listenbrainz.shared.util.SHIMMER_ITEM_COUNT
 import org.listenbrainz.shared.util.VerticalSpacer
 import org.listenbrainz.shared.util.formatDurationSeconds
 import org.listenbrainz.shared.util.Utils.getCoverArtUrl
@@ -171,39 +169,16 @@ private fun CreatedForYouScreen(
                                 .padding(bottom = 12.dp)
                         ) {
                             Spacer(modifier = Modifier.height(32.dp))
-                            val listState = rememberLazyListState()
-                            var width by remember { mutableIntStateOf(0) }
-                            val count by remember {
-                                derivedStateOf {
-                                    if (width == 0) {
-                                        return@derivedStateOf 0
-                                    }
-                                    listState.layoutInfo.viewportSize.width / width
-                                }
-                            }
                             LazyRow(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(vertical = 8.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                state = listState
+                                horizontalArrangement = Arrangement.spacedBy(16.dp)
                             ) {
-                                item(contentType = "shimmer") {
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    ShimmerPlaylistTitleCardItem(
-                                        shimmerInstance,
-                                        modifier = Modifier
-                                            .onSizeChanged {
-                                                width = it.width
-                                            }
-                                    )
-                                }
-                                items(count, contentType = { "shimmer" }) { index ->
+                                items(SHIMMER_ITEM_COUNT) {
                                     ShimmerPlaylistTitleCardItem(shimmerInstance)
-                                    if (index == count - 1) {
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                    }
                                 }
                             }
                         }

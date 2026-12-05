@@ -59,9 +59,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -72,7 +70,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import org.jetbrains.compose.resources.stringResource
@@ -111,9 +108,11 @@ import org.listenbrainz.shared.ui.theme.compatibilityMeterColor
 import org.listenbrainz.shared.ui.theme.lb_purple_night
 import org.listenbrainz.shared.util.Constants
 import org.listenbrainz.shared.util.PreviewSurface
+import org.listenbrainz.shared.util.SHIMMER_ITEM_COUNT
 import org.listenbrainz.shared.util.Spacer
 import org.listenbrainz.shared.util.Utils.getCoverArtUrl
 import org.listenbrainz.shared.util.consumeHorizontalDrag
+import org.listenbrainz.shared.util.isLoadingFirstPage
 import org.listenbrainz.shared.util.optionalSharedElement
 import org.listenbrainz.shared.viewmodel.ListensViewModel
 import org.listenbrainz.shared.viewmodel.SocialViewModel
@@ -339,33 +338,17 @@ fun ListensScreen(
                         }
 
                         val allListensState = rememberLazyListState()
-                        var height by remember { mutableIntStateOf(0) }
-                        val count by remember {
-                            derivedStateOf {
-                                if (height == 0) {
-                                    return@derivedStateOf 0
-                                }
-                                allListensState.layoutInfo.viewportSize.height / height
-                            }
-                        }
                         LazyColumn(
                             state = allListensState,
                             contentPadding = PaddingValues(bottom = 16.dp),
                             modifier = Modifier.fillMaxSize(),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            if (isRefreshing) {
-                                item(contentType = "shimmer") {
+                            if (listensPagingItems.isLoadingFirstPage) {
+                                item {
                                     Spacer(modifier = Modifier.height(2.dp))
-                                    ShimmerListensItem(
-                                        shimmerInstance,
-                                        modifier = Modifier.onSizeChanged {
-                                            height = it.height
-                                        }
-                                    )
-                                    Spacer(modifier = Modifier.height(12.dp))
                                 }
-                                items(count, contentType = { "shimmer" }) {
+                                items(SHIMMER_ITEM_COUNT, contentType = { "shimmer" }) {
                                     ShimmerListensItem(shimmerInstance)
                                     Spacer(modifier = Modifier.height(12.dp))
                                 }

@@ -31,15 +31,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,6 +60,7 @@ import org.listenbrainz.shared.ui.components.ListenCardSmall
 import org.listenbrainz.shared.ui.components.NavigationChips
 import org.listenbrainz.shared.ui.components.TitleAndSubtitle
 import org.listenbrainz.shared.ui.theme.ListenBrainzTheme
+import org.listenbrainz.shared.util.SHIMMER_ITEM_COUNT
 import org.listenbrainz.shared.util.formatDurationSeconds
 import org.listenbrainz.shared.util.Utils.getCoverArtUrl
 import org.listenbrainz.shared.util.Utils.removeHtmlTags
@@ -153,101 +150,58 @@ fun BaseSearchScreen(
                 val searchType = searchOptions[position]
                 val result = uiState.result
 
-                if (isLoading) {
-                    when (searchType) {
-                        SearchType.USER -> {
-                            UserList(
-                                uiState = UserListUiState(emptyList(), emptyList()),
-                                onFollowClick = { _, _ -> },
-                                goToUserPage = {},
-                                isLoading = true
-                            )
-                        }
-
-                        SearchType.PLAYLIST -> {
-                            Playlists(
-                                uiState = PlayListSearchUiState(emptyList()),
-                                goToPlaylist = {},
-                                isLoading = true
-                            )
-                        }
-
-                        SearchType.ALBUM -> {
-                            Albums(
-                                uiState = AlbumSearchUiState(emptyList()),
-                                goToAlbum = {},
-                                isLoading = true
-                            )
-                        }
-
-                        SearchType.TRACK -> {
-                            Tracks(
-                                uiState = TrackSearchUiState(emptyList()),
-                                goToTrack = {},
-                                goToArtistPage = {},
-                                isLoading = true
-                            )
-                        }
-
-                        SearchType.ARTIST -> {
-                            Artists(
-                                uiState = ArtistSearchUiState(emptyList()),
-                                goToArtist = {},
-                                isLoading = true
-                            )
-                        }
+                when (searchType) {
+                    SearchType.USER -> {
+                        UserList(
+                            uiState = (result as? SearchData.Users)?.data
+                                ?: UserListUiState(emptyList(), emptyList()),
+                            onFollowClick = viewModel::toggleFollowStatus,
+                            goToUserPage = goToUserPage,
+                            isLoading = isLoading
+                        )
                     }
-                } else {
-                    when (result) {
-                        is SearchData.Users -> {
-                            UserList(
-                                uiState = result.data,
-                                onFollowClick = viewModel::toggleFollowStatus,
-                                goToUserPage = goToUserPage,
-                                isLoading = false
-                            )
-                        }
 
-                        is SearchData.Playlists -> {
-                            Playlists(
-                                uiState = result.data,
-                                goToPlaylist = goToPlaylist,
-                                isLoading = false
-                            )
-                        }
+                    SearchType.PLAYLIST -> {
+                        Playlists(
+                            uiState = (result as? SearchData.Playlists)?.data
+                                ?: PlayListSearchUiState(emptyList()),
+                            goToPlaylist = goToPlaylist,
+                            isLoading = isLoading
+                        )
+                    }
 
-                        is SearchData.Artists -> {
-                            Artists(
-                                uiState = result.data,
-                                goToArtist = goToArtist,
-                                isLoading = false
-                            )
-                        }
+                    SearchType.ARTIST -> {
+                        Artists(
+                            uiState = (result as? SearchData.Artists)?.data
+                                ?: ArtistSearchUiState(emptyList()),
+                            goToArtist = goToArtist,
+                            isLoading = isLoading
+                        )
+                    }
 
-                        is SearchData.Tracks -> {
-                            Tracks(
-                                uiState = result.data,
-                                goToTrack = {
-                                    it.toMetadata().trackMetadata?.let { it1 ->
-                                        playbackViewModel.playListen(
-                                            it1
-                                        )
-                                    }
-                                },
-                                goToArtistPage = goToArtist,
-                                isLoading = false
-                            )
-                        }
+                    SearchType.ALBUM -> {
+                        Albums(
+                            uiState = (result as? SearchData.Albums)?.data
+                                ?: AlbumSearchUiState(emptyList()),
+                            goToAlbum = goToAlbum,
+                            isLoading = isLoading
+                        )
+                    }
 
-                        is SearchData.Albums -> {
-                            Albums(
-                                uiState = result.data,
-                                goToAlbum = goToAlbum,
-                                isLoading = false
-                            )
-                        }
-
-                        else -> {}
+                    SearchType.TRACK -> {
+                        Tracks(
+                            uiState = (result as? SearchData.Tracks)?.data
+                                ?: TrackSearchUiState(emptyList()),
+                            goToTrack = {
+                                it.toMetadata().trackMetadata?.let { it1 ->
+                                    playbackViewModel.playListen(
+                                        it1
+                                    )
+                                }
+                            },
+                            goToArtistPage = goToArtist,
+                            isLoading = isLoading
+                        )
                     }
                 }
             }
@@ -265,27 +219,12 @@ private fun UserList(
 ) {
     val shimmerInstance = rememberShimmer(shimmerBounds = ShimmerBounds.View)
     val listState = rememberLazyListState()
-    var height by remember { mutableIntStateOf(0) }
-
-    val count by remember {
-        derivedStateOf {
-            if (height == 0) return@derivedStateOf 0
-            listState.layoutInfo.viewportSize.height / height
-        }
-    }
-
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize()
     ) {
         if (isLoading) {
-            item {
-                ShimmerUserItem(
-                    shimmerInstance,
-                    modifier = Modifier.onSizeChanged { height = it.height }
-                )
-            }
-            items(count) {
+            items(SHIMMER_ITEM_COUNT) {
                 ShimmerUserItem(shimmerInstance)
             }
         } else {
@@ -349,26 +288,12 @@ private fun Playlists(
 ) {
     val shimmerInstance = rememberShimmer(shimmerBounds = ShimmerBounds.View)
     val listState = rememberLazyListState()
-    var height by remember { mutableIntStateOf(0) }
-
-    val count by remember {
-        derivedStateOf {
-            if (height == 0) return@derivedStateOf 0
-            listState.layoutInfo.viewportSize.height / height
-        }
-    }
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize()
     ) {
         if (isLoading) {
-            item {
-                ShimmerPlaylistAndArtistItem(
-                    shimmerInstance,
-                    modifier = Modifier.onSizeChanged { height = it.height }
-                )
-            }
-            items(count) {
+            items(SHIMMER_ITEM_COUNT) {
                 ShimmerPlaylistAndArtistItem(shimmerInstance)
             }
         } else {
@@ -438,26 +363,12 @@ private fun Artists(
 ) {
     val shimmerInstance = rememberShimmer(shimmerBounds = ShimmerBounds.View)
     val listState = rememberLazyListState()
-    var height by remember { mutableIntStateOf(0) }
-
-    val count by remember {
-        derivedStateOf {
-            if (height == 0) return@derivedStateOf 0
-            listState.layoutInfo.viewportSize.height / height
-        }
-    }
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize()
     ) {
         if (isLoading) {
-            item {
-                ShimmerPlaylistAndArtistItem(
-                    shimmerInstance,
-                    modifier = Modifier.onSizeChanged { height = it.height }
-                )
-            }
-            items(count) {
+            items(SHIMMER_ITEM_COUNT) {
                 ShimmerPlaylistAndArtistItem(shimmerInstance)
             }
         } else {
@@ -528,26 +439,12 @@ private fun Tracks(
 ) {
     val shimmerInstance = rememberShimmer(shimmerBounds = ShimmerBounds.View)
     val listState = rememberLazyListState()
-    var height by remember { mutableIntStateOf(0) }
-
-    val count by remember {
-        derivedStateOf {
-            if (height == 0) return@derivedStateOf 0
-            listState.layoutInfo.viewportSize.height / height
-        }
-    }
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize()
     ) {
         if (isLoading) {
-            item {
-                ShimmerTrackItem(
-                    shimmerInstance,
-                    modifier = Modifier.onSizeChanged { height = it.height }
-                )
-            }
-            items(count) {
+            items(SHIMMER_ITEM_COUNT) {
                 ShimmerTrackItem(shimmerInstance)
             }
         } else {
@@ -602,26 +499,12 @@ private fun Albums(
 ) {
     val shimmerInstance = rememberShimmer(shimmerBounds = ShimmerBounds.View)
     val listState = rememberLazyListState()
-    var height by remember { mutableIntStateOf(0) }
-
-    val count by remember {
-        derivedStateOf {
-            if (height == 0) return@derivedStateOf 0
-            listState.layoutInfo.viewportSize.height / height
-        }
-    }
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize()
     ) {
         if (isLoading) {
-            item {
-                ShimmerAlbumItem(
-                    shimmerInstance,
-                    modifier = Modifier.onSizeChanged { height = it.height }
-                )
-            }
-            items(count) {
+            items(SHIMMER_ITEM_COUNT) {
                 ShimmerAlbumItem(shimmerInstance)
             }
         } else {

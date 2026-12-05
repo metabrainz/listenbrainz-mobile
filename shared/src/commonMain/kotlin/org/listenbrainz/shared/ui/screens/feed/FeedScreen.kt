@@ -48,7 +48,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -99,6 +98,8 @@ import org.listenbrainz.shared.ui.navigation.TopBar
 import org.listenbrainz.shared.ui.navigation.TopBarActions
 import org.listenbrainz.shared.ui.theme.ListenBrainzTheme
 import org.listenbrainz.shared.util.PreviewSurface
+import org.listenbrainz.shared.util.SHIMMER_ITEM_COUNT
+import org.listenbrainz.shared.util.isLoadingFirstPage
 import org.listenbrainz.shared.viewmodel.FeedViewModel
 import org.listenbrainz.shared.viewmodel.PlaybackViewModel
 import org.listenbrainz.shared.viewmodel.SocialViewModel
@@ -474,17 +475,6 @@ private fun MyFeed(
 ) {
     val dropdownItemIndex = rememberSaveable { mutableStateOf<Int?>(null) }
 
-    val inRefreshingState = pagingData.loadState.refresh is LoadState.Loading
-
-    var height by remember { mutableIntStateOf(0) }
-    val count by remember {
-        derivedStateOf {
-            if (height == 0)
-                return@derivedStateOf 0
-            listState.layoutInfo.viewportSize.height / height
-        }
-    }
-
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -492,18 +482,8 @@ private fun MyFeed(
         state = listState,
         contentPadding = PaddingValues(top = headerBarHeight)
     ) {
-
-        if (inRefreshingState) {
-            item(contentType = "shimmer") {
-                ShimmerMyFeedItem(
-                    shimmer = shimmerInstance,
-                    modifier = Modifier.onSizeChanged {
-                        height = it.height
-                    }
-                )
-            }
-
-            items(count, contentType = { "shimmer" }) {
+        if (pagingData.isLoadingFirstPage) {
+            items(SHIMMER_ITEM_COUNT, contentType = { "shimmer" }) {
                 ShimmerMyFeedItem(shimmerInstance)
             }
         } else {
@@ -593,37 +573,16 @@ fun FollowListens(
         mutableStateOf(null)
     }
 
-    val inRefreshingState = pagingData.loadState.refresh is LoadState.Loading
-
-    var height by remember { mutableIntStateOf(0) }
-    val count by remember {
-        derivedStateOf {
-            if (height == 0)
-                return@derivedStateOf 0
-            listState.layoutInfo.viewportSize.height / height
-        }
-    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         state = listState,
         contentPadding = PaddingValues(top = headerBarHeight)
     ) {
-
-        if (inRefreshingState) {
-            item(contentType = "shimmer") {
-                ShimmerListensItem(
-                    shimmer = shimmerInstance,
-                    modifier = Modifier.onSizeChanged {
-                        height = it.height
-                    }
-                )
-            }
-
-            items(count, contentType = { "shimmer" }) {
+        if (pagingData.isLoadingFirstPage) {
+            items(SHIMMER_ITEM_COUNT, contentType = { "shimmer" }) {
                 ShimmerListensItem(shimmerInstance)
             }
         } else {
-
             items(
                 count = pagingData.itemCount,
                 contentType = { "listen" }
@@ -731,38 +690,16 @@ fun SimilarListens(
         mutableStateOf(null)
     }
 
-    val inRefreshingState = pagingData.loadState.refresh is LoadState.Loading
-
-    var height by remember { mutableIntStateOf(0) }
-    val count by remember {
-        derivedStateOf {
-            if (height == 0)
-                return@derivedStateOf 0
-            listState.layoutInfo.viewportSize.height / height
-        }
-    }
-
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         state = listState,
         contentPadding = PaddingValues(top = headerBarHeight)
     ) {
-
-        if (inRefreshingState) {
-            item(contentType = "shimmer") {
-                ShimmerListensItem(
-                    shimmer = shimmerInstance,
-                    modifier = Modifier.onSizeChanged {
-                        height = it.height
-                    }
-                )
-            }
-
-            items(count, contentType = { "shimmer" }) {
+        if (pagingData.isLoadingFirstPage) {
+            items(SHIMMER_ITEM_COUNT, contentType = { "shimmer" }) {
                 ShimmerListensItem(shimmerInstance)
             }
         } else {
-
             items(
                 count = pagingData.itemCount,
                 contentType = { "listen" }

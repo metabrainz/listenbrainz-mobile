@@ -24,8 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.FloatingActionButton
@@ -41,9 +39,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -53,7 +49,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.onSizeChanged
 import org.jetbrains.compose.resources.painterResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -70,6 +65,8 @@ import org.listenbrainz.shared.ui.screens.playlist.CreateEditPlaylistScreen
 import org.listenbrainz.shared.ui.screens.profile.createdforyou.formatDateLegacy
 import org.listenbrainz.shared.ui.theme.ListenBrainzTheme
 import org.listenbrainz.shared.ui.theme.lb_purple_night
+import org.listenbrainz.shared.util.SHIMMER_ITEM_COUNT
+import org.listenbrainz.shared.util.isLoadingFirstPage
 import org.listenbrainz.shared.util.shareLink
 import org.listenbrainz.shared.viewmodel.PlaylistDataViewModel
 import org.listenbrainz.shared.viewmodel.UserViewModel
@@ -100,6 +97,11 @@ fun UserPlaylistScreen(
             userPlaylistsData.loadState.refresh is LoadState.Loading
         }
     }
+    val isLoadingFirstPage = if (isCurrentScreenCollab) {
+        collabPlaylistsData.isLoadingFirstPage
+    } else {
+        userPlaylistsData.isLoadingFirstPage
+    }
     var isBottomSheetVisible by rememberSaveable { mutableStateOf(false) }
 
     val pullRefreshState = rememberPullRefreshState(
@@ -119,6 +121,7 @@ fun UserPlaylistScreen(
     UserPlaylistScreenBase(
         pullRefreshState = pullRefreshState,
         isRefreshing = isRefreshing,
+        isLoadingFirstPage = isLoadingFirstPage,
         userPlaylistDataSize = userPlaylistsData.itemCount,
         collabPlaylistDataSize = collabPlaylistsData.itemCount,
         getUserPlaylist = { index ->
@@ -211,6 +214,7 @@ fun UserPlaylistScreen(
 private fun UserPlaylistScreenBase(
     pullRefreshState: PullRefreshState,
     isRefreshing: Boolean,
+    isLoadingFirstPage: Boolean,
     isUserSelf: Boolean,
     userPlaylistDataSize: Int,
     collabPlaylistDataSize: Int,
@@ -248,93 +252,26 @@ private fun UserPlaylistScreenBase(
                 onCollabPlaylistClick = onCollabSectionClick,
                 onClickPlaylistViewChange = onClickPlaylistViewChange,
             )
-            if (isRefreshing) {
-                AnimatedContent(currentPlaylistView) { currentPlaylistView ->
-                    when (currentPlaylistView) {
-                        PlaylistView.LIST -> {
-                            val listState = rememberLazyListState()
-                            var height by remember { mutableIntStateOf(0) }
-                            val count by remember {
-                                derivedStateOf {
-                                    if (height == 0) {
-                                        return@derivedStateOf 0
-                                    }
-                                    listState.layoutInfo.viewportSize.height / height
-                                }
-                            }
-                            LazyColumn(
-                                modifier = Modifier
-                                    .padding(
+            AnimatedContent(isCurrentScreenCollab) { isCurrentScreenCollab ->
+                if (
+                    isLoadingFirstPage ||
+                    (isCurrentScreenCollab && collabPlaylistDataSize != 0) ||
+                    (!isCurrentScreenCollab && userPlaylistDataSize != 0)
+                ) {
+                    AnimatedContent(currentPlaylistView) { currentPlaylistView ->
+                        when (currentPlaylistView) {
+                            PlaylistView.LIST -> {
+                                LazyColumn(
+                                    modifier = Modifier.padding(
                                         ListenBrainzTheme.paddings.horizontal
                                     )
-                                    .fillMaxSize(),
-                                state = listState
-                            ) {
-                                item(contentType = "shimmer") {
-                                    ShimmerListItem(
-                                        shimmerInstance,
-                                        modifier = Modifier.onSizeChanged {
-                                            height = it.height
+                                ) {
+                                    if (isLoadingFirstPage) {
+                                        items(SHIMMER_ITEM_COUNT, contentType = { "shimmer" }) {
+                                            ShimmerListItem(shimmerInstance)
+                                            Spacer(modifier = Modifier.height(8.dp))
                                         }
-                                    )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                }
-                                items(count, contentType = { "shimmer" }) {
-                                    ShimmerListItem(shimmerInstance)
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                }
-                            }
-                        }
-
-                        PlaylistView.GRID -> {
-                            val listState = rememberLazyGridState()
-                            var height by remember { mutableIntStateOf(0) }
-                            var width by remember { mutableIntStateOf(0) }
-                            val count by remember {
-                                derivedStateOf {
-                                    if (width == 0 || height == 0) {
-                                        return@derivedStateOf 0
-                                    }
-                                    val row = listState.layoutInfo.viewportSize.height / height
-                                    val column = listState.layoutInfo.viewportSize.width / width
-                                    ((row * column * 2) - 1).coerceAtLeast(0)
-                                }
-                            }
-
-                            LazyVerticalGrid(
-                                columns = GridCells.Adaptive(150.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalArrangement = Arrangement.Center,
-                                state = listState
-                            ) {
-                                item(contentType = "shimmer") {
-                                    ShimmerGridItem(
-                                        shimmerInstance,
-                                        modifier = Modifier.onSizeChanged {
-                                            width = it.width
-                                            height = it.height
-                                        }
-                                    )
-                                }
-                                items(count, contentType = { "shimmer" }) {
-                                    ShimmerGridItem(shimmerInstance)
-                                }
-                            }
-                        }
-                    }
-                }
-
-            } else {
-                AnimatedContent(isCurrentScreenCollab) { isCurrentScreenCollab ->
-                    if ((isCurrentScreenCollab && collabPlaylistDataSize != 0) || (!isCurrentScreenCollab && userPlaylistDataSize != 0)) {
-                        AnimatedContent(currentPlaylistView) { currentPlaylistView ->
-                            when (currentPlaylistView) {
-                                PlaylistView.LIST -> {
-                                    LazyColumn(
-                                        modifier = Modifier.padding(
-                                            ListenBrainzTheme.paddings.horizontal
-                                        )
-                                    ) {
+                                    } else {
                                         items(if (isCurrentScreenCollab) collabPlaylistDataSize else userPlaylistDataSize) { index ->
                                             val playlist =
                                                 if (isCurrentScreenCollab) getCollabPlaylist(
@@ -369,14 +306,20 @@ private fun UserPlaylistScreenBase(
                                         }
                                     }
                                 }
+                            }
 
-                                PlaylistView.GRID -> {
+                            PlaylistView.GRID -> {
 
-                                    LazyVerticalGrid(
-                                        columns = GridCells.Adaptive(150.dp),
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalArrangement = Arrangement.Center
-                                    ) {
+                                LazyVerticalGrid(
+                                    columns = GridCells.Adaptive(150.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    if (isLoadingFirstPage) {
+                                        items(SHIMMER_ITEM_COUNT, contentType = { "shimmer" }) {
+                                            ShimmerGridItem(shimmerInstance)
+                                        }
+                                    } else {
                                         items(if (isCurrentScreenCollab) collabPlaylistDataSize else userPlaylistDataSize) { index ->
                                             val playlist =
                                                 if (isCurrentScreenCollab) getCollabPlaylist(
@@ -412,31 +355,30 @@ private fun UserPlaylistScreenBase(
                                 }
                             }
                         }
-                    } else {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (!isRefreshing) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Text(
-                                        text = "No Playlists Found",
-                                        color = ListenBrainzTheme.colorScheme.listenText,
-                                        style = ListenBrainzTheme.textStyles.listenTitle
-                                    )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    RetryButton {
-                                        onRetry()
-                                    }
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (!isRefreshing) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = "No Playlists Found",
+                                    color = ListenBrainzTheme.colorScheme.listenText,
+                                    style = ListenBrainzTheme.textStyles.listenTitle
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                RetryButton {
+                                    onRetry()
                                 }
-
                             }
+
                         }
                     }
                 }
-
             }
         }
         PullRefreshIndicator(
@@ -646,6 +588,7 @@ fun UserPlaylistScreenPreview() {
                 onRefresh = {}
             ),
             isRefreshing = false,
+            isLoadingFirstPage = false,
             getUserPlaylist = { index ->
                 UserPlaylist(
                     title = "Playlist $index"
