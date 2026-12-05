@@ -19,8 +19,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.pullrefresh.PullRefreshIndicator
@@ -28,13 +29,9 @@ import androidx.compose.material.pullrefresh.pullRefresh
 import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,29 +39,26 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.valentinilk.shimmer.Shimmer
 import com.valentinilk.shimmer.ShimmerBounds
 import com.valentinilk.shimmer.rememberShimmer
 import com.valentinilk.shimmer.shimmer
-import kotlinx.coroutines.launch
+import org.listenbrainz.shared.model.ResponseError
 import org.listenbrainz.shared.model.userPlaylist.UserPlaylist
 import org.listenbrainz.shared.model.userPlaylist.UserPlaylists
-import org.listenbrainz.shared.model.playlist.AdditionalMetadataTrack
 import org.listenbrainz.shared.model.playlist.PlaylistData
 import org.listenbrainz.shared.model.playlist.PlaylistTrack
-import org.listenbrainz.shared.model.playlist.TrackExtension
-import org.listenbrainz.shared.model.playlist.TrackExtensionData
 import org.listenbrainz.shared.ui.components.ListenCardSmallDefault
-import org.listenbrainz.shared.ui.screens.feed.RetryButton
 import org.listenbrainz.shared.ui.screens.profile.CreatedForTabUIState
-import org.listenbrainz.shared.ui.screens.profile.ProfileUiState
+import org.listenbrainz.shared.ui.screens.profile.CreatedForYouPlaylistDetails
+import org.listenbrainz.shared.ui.components.EmptyState
+import org.listenbrainz.shared.ui.components.ErrorState
 import org.listenbrainz.shared.ui.theme.ListenBrainzTheme
-import org.listenbrainz.shared.util.Log
+import org.listenbrainz.shared.util.PreviewSurface
 import org.listenbrainz.shared.util.SHIMMER_ITEM_COUNT
-import org.listenbrainz.shared.util.VerticalSpacer
 import org.listenbrainz.shared.util.formatDurationSeconds
 import org.listenbrainz.shared.util.Utils.getCoverArtUrl
 import org.listenbrainz.shared.util.shareLink
@@ -76,76 +70,56 @@ fun CreatedForYouScreen(
     userViewModel: UserViewModel,
     goToArtistPage: (String) -> Unit,
 ) {
-    val uiState by userViewModel.uiState.collectAsState()
+    val uiState by userViewModel.createdForYouTabUiState.collectAsState()
     val snackbarController = LocalSnackbarController.current
     CreatedForYouScreen(
         uiState = uiState,
+        onRefresh = userViewModel::refreshCreatedForYouTab,
+        onPlaylistSelect = userViewModel::selectCreatedForYouPlaylist,
+        onPlaylistRetry = userViewModel::reloadCreatedForYouPlaylist,
         onPlaylistSaveClick = { playlist ->
-            userViewModel.saveCreatedForPlaylist(playlist?.getPlaylistMBID()) {
+            userViewModel.saveCreatedForPlaylist(playlist.getPlaylistMBID()) {
                 snackbarController.show(SnackbarMessage.success(it))
             }
         },
-        fetchCreatedForYouPlaylists = {
-            userViewModel.getCreatedForYouPlaylists(refresh = it)
-        },
         onPlayAllClick = {
             //TODO: Implement this
-        }, onShareClick = {
-            it?.identifier?.let{ identifier->
+        },
+        onShareClick = { playlist ->
+            playlist.identifier?.let { identifier ->
                 shareLink(identifier)
             } ?: run {
                 snackbarController.show(SnackbarMessage.error("Link not found"))
             }
-        }, onTrackClick = {
-            it.toMetadata().trackMetadata?.let { it1 -> playbackViewModel.playListen(it1) }
-        }, goToArtistPage = goToArtistPage,
-        onRetryDataFetch = {
-            userViewModel.retryFetchAPlaylist(it.getPlaylistMBID())
-        }
+        },
+        onTrackClick = { track ->
+            track.toMetadata().trackMetadata?.let { playbackViewModel.playListen(it) }
+        },
+        goToArtistPage = goToArtistPage
     )
 }
 
 @OptIn(ExperimentalMaterialApi::class)
 @Composable
 private fun CreatedForYouScreen(
-    uiState: ProfileUiState,
-    fetchCreatedForYouPlaylists: suspend (Boolean) -> Unit,
-    onPlaylistSaveClick: (UserPlaylist?) -> Unit,
+    uiState: CreatedForTabUIState,
+    onRefresh: () -> Unit,
+    onPlaylistSelect: (playlistMbid: String) -> Unit,
+    onPlaylistRetry: (playlistMbid: String) -> Unit,
+    onPlaylistSaveClick: (UserPlaylist) -> Unit,
     onPlayAllClick: () -> Unit,
-    onShareClick: (UserPlaylist?) -> Unit,
+    onShareClick: (UserPlaylist) -> Unit,
     onTrackClick: (PlaylistTrack) -> Unit,
     goToArtistPage: (String) -> Unit,
-    onRetryDataFetch: (UserPlaylist) -> Unit
 ) {
-    var selectedPlaylist by remember {
-        mutableStateOf<UserPlaylist?>(
-            uiState.createdForTabUIState.createdForYouPlaylists?.firstOrNull()?.playlist
-        )
-    }
-    val playlistData =
-        uiState.createdForTabUIState.createdForYouPlaylistData?.get(selectedPlaylist?.getPlaylistMBID())
-
-    val isLoading = uiState.createdForTabUIState.isLoading
-
-    val scope = rememberCoroutineScope()
-
-    val isRefreshing = isLoading
-
-    LaunchedEffect(isRefreshing) {
-        if (selectedPlaylist == null) {
-            selectedPlaylist = uiState.createdForTabUIState.createdForYouPlaylists?.firstOrNull()?.playlist
-        }
-    }
+    val playlists = uiState.createdForYouPlaylists
+    // Initial load shows the shimmer instead of the indicator.
+    val isRefreshing = uiState.isLoading && uiState.hasContent
 
     val pullRefreshState = rememberPullRefreshState(
         refreshing = isRefreshing,
-        onRefresh = {
-            scope.launch {
-                fetchCreatedForYouPlaylists(true)
-            }
-        }
+        onRefresh = onRefresh
     )
-
 
     val shimmerInstance = rememberShimmer(
         shimmerBounds = ShimmerBounds.View
@@ -154,195 +128,46 @@ private fun CreatedForYouScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .pullRefresh(pullRefreshState)
+            .pullRefresh(
+                state = pullRefreshState,
+                enabled = uiState.hasContent || uiState.error != null
+            )
     ) {
-        if (isRefreshing) {
-            Box(
-                modifier = Modifier.fillMaxSize()
-            ) {
-                LazyColumn {
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(ListenBrainzTheme.colorScheme.background)
-                                .padding(bottom = 12.dp)
-                        ) {
-                            Spacer(modifier = Modifier.height(32.dp))
-                            LazyRow(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 8.dp),
-                                contentPadding = PaddingValues(horizontal = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(16.dp)
-                            ) {
-                                items(SHIMMER_ITEM_COUNT) {
-                                    ShimmerPlaylistTitleCardItem(shimmerInstance)
-                                }
-                            }
-                        }
-                    }
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(brush = ListenBrainzTheme.colorScheme.userPageGradient)
-                        ) {
-                            ShimmerPlaylistDescriptionItem(shimmerInstance)
-                        }
-                    }
-                    items(5) {
-                        ShimmerPlaylistDataItem(shimmerInstance)
-                        Spacer(modifier = Modifier.height(12.dp))
-                    }
-                }
-            }
-        } else {
-            if (uiState.createdForTabUIState.createdForYouPlaylists.isNullOrEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(ListenBrainzTheme.paddings.horizontal),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "No playlists found",
-                        fontWeight = FontWeight.Medium,
-                        color = ListenBrainzTheme.colorScheme.onBackground
+        LazyColumn(
+            modifier = Modifier.fillMaxSize()
+        ) {
+            when {
+                uiState.error != null -> item {
+                    ErrorState(
+                        modifier = Modifier.fillParentMaxSize(),
+                        error = uiState.error,
+                        onRetry = onRefresh,
+                        title = "Couldn't load your playlists"
                     )
                 }
-            } else {
-                uiState.createdForTabUIState.createdForYouPlaylists?.let{ createdForYouPlaylists->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                    ) {
-                        LazyColumn {
-                            item {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(ListenBrainzTheme.colorScheme.background)
-                                        .padding(bottom = 12.dp)
-                                ) {
-                                    Spacer(modifier = Modifier.height(32.dp))
-                                    PlaylistSelectionCardRow(
-                                        modifier = Modifier.padding(vertical = 8.dp),
-                                        playlists = createdForYouPlaylists.map { it.playlist },
-                                        selectedPlaylist = selectedPlaylist,
-                                        onPlaylistSelect = {
-                                            selectedPlaylist = it
-                                        },
-                                        onSaveClick = onPlaylistSaveClick
-                                    )
-                                }
-                            }
 
-                            item {
-                                Log.e(selectedPlaylist,"initial playlist selected")
-                                AnimatedContent(
-                                    selectedPlaylist,
-                                    modifier = Modifier
-                                        .background(brush = ListenBrainzTheme.colorScheme.userPageGradient)
-                                ) { playlist ->
-                                    if (playlist == null) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillParentMaxWidth()
-                                                .padding(
-                                                    horizontal = ListenBrainzTheme.paddings.horizontal,
-                                                    vertical = 40.dp
-                                                ),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = "No playlist selected",
-                                                fontWeight = FontWeight.Medium,
-                                                color = ListenBrainzTheme.colorScheme.onBackground
-                                            )
-                                        }
-                                    } else if (playlistData == null) {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillParentMaxWidth()
-                                                .padding(
-                                                    horizontal = ListenBrainzTheme.paddings.horizontal,
-                                                    vertical = 40.dp
-                                                ),
-                                            horizontalAlignment = Alignment.CenterHorizontally
-                                        ) {
-                                            Text(
-                                                text = "Playlist data could not be loaded :(",
-                                                fontWeight = FontWeight.Medium,
-                                                color = ListenBrainzTheme.colorScheme.onBackground
-                                            )
+                playlists == null -> createdForYouShimmer(shimmerInstance)
 
-                                            VerticalSpacer(8.dp)
-
-                                            RetryButton {
-                                                onRetryDataFetch(playlist)
-                                            }
-                                        }
-                                    } else {
-                                        PlaylistHeadingAndDescription(
-                                            title = playlistData.title ?: "No title",
-                                            tracksCount = playlistData.track.size,
-                                            lastUpdatedDate = playlistData.date ?: "No date",
-                                            description = playlistData.annotation
-                                                ?: "No description",
-                                            onPlayAllClick = {
-                                                onPlayAllClick()
-                                            },
-                                            onShareClick = {
-                                                onShareClick(playlist)
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-
-                            items(playlistData?.track?.size ?: 0) { trackIndex ->
-                                if (playlistData != null) {
-                                    val playlist = playlistData.track[trackIndex]
-                                    ListenCardSmallDefault(
-                                        modifier = Modifier.padding(
-                                            horizontal = ListenBrainzTheme.paddings.horizontal,
-                                            vertical = ListenBrainzTheme.paddings.lazyListAdjacent
-                                        ),
-                                        metadata = playlist.toMetadata(),
-                                        coverArtUrl = getCoverArtUrl(
-                                            caaReleaseMbid = playlist.extension.trackExtensionData.additionalMetadata.caaReleaseMbid,
-                                            caaId = playlist.extension.trackExtensionData.additionalMetadata.caaId
-                                        ),
-                                        goToArtistPage = goToArtistPage,
-                                        onClick =  {
-                                            onTrackClick(playlist)
-                                        },
-                                        trailingContent = {
-                                            Text(
-                                                modifier = Modifier
-                                                    .padding(bottom = 4.dp),
-                                                text = formatDurationSeconds(
-                                                    playlist.duration?.div(1000) ?: 0
-                                                ),
-                                                style = TextStyle(
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.Medium
-                                                ),
-                                                color = ListenBrainzTheme.colorScheme.listenText.copy(
-                                                    alpha = 0.8f
-                                                ),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
+                playlists.isEmpty() -> item {
+                    EmptyState(
+                        modifier = Modifier.fillParentMaxSize(),
+                        title = "No playlists yet",
+                        message = "Weekly playlists generated for this user by ListenBrainz will show up here."
+                    )
                 }
+
+                else -> createdForYouContent(
+                    uiState = uiState,
+                    playlists = playlists,
+                    shimmer = shimmerInstance,
+                    onPlaylistSelect = onPlaylistSelect,
+                    onPlaylistRetry = onPlaylistRetry,
+                    onPlaylistSaveClick = onPlaylistSaveClick,
+                    onPlayAllClick = onPlayAllClick,
+                    onShareClick = onShareClick,
+                    onTrackClick = onTrackClick,
+                    goToArtistPage = goToArtistPage
+                )
             }
         }
         PullRefreshIndicator(
@@ -355,6 +180,175 @@ private fun CreatedForYouScreen(
     }
 }
 
+private fun LazyListScope.createdForYouContent(
+    uiState: CreatedForTabUIState,
+    playlists: List<UserPlaylists>,
+    shimmer: Shimmer,
+    onPlaylistSelect: (playlistMbid: String) -> Unit,
+    onPlaylistRetry: (playlistMbid: String) -> Unit,
+    onPlaylistSaveClick: (UserPlaylist) -> Unit,
+    onPlayAllClick: () -> Unit,
+    onShareClick: (UserPlaylist) -> Unit,
+    onTrackClick: (PlaylistTrack) -> Unit,
+    goToArtistPage: (String) -> Unit,
+) {
+    val selectedPlaylist = uiState.selectedPlaylist
+
+    item(key = "playlist_cards") {
+        PlaylistSelectionCardRow(
+            modifier = Modifier.padding(vertical = ListenBrainzTheme.paddings.defaultPadding),
+            playlists = remember(playlists) { playlists.map { it.playlist } },
+            selectedPlaylist = selectedPlaylist,
+            onPlaylistSelect = { playlist ->
+                playlist.getPlaylistMBID()?.let(onPlaylistSelect)
+            },
+            onSaveClick = onPlaylistSaveClick
+        )
+    }
+
+    when (val details = uiState.selectedPlaylistDetails) {
+        null -> item {
+            EmptyState(title = "Select a playlist to see its tracks")
+        }
+
+        CreatedForYouPlaylistDetails.Loading -> playlistDetailsShimmer(shimmer)
+
+        is CreatedForYouPlaylistDetails.Failed -> item {
+            ErrorState(
+                error = details.error,
+                onRetry = {
+                    uiState.selectedPlaylistMbid?.let(onPlaylistRetry)
+                },
+                title = "Couldn't load this playlist"
+            )
+        }
+
+        is CreatedForYouPlaylistDetails.Loaded -> playlistDetails(
+            playlist = details.playlist,
+            onPlayAllClick = onPlayAllClick,
+            onShareClick = {
+                selectedPlaylist?.let(onShareClick)
+            },
+            onTrackClick = onTrackClick,
+            goToArtistPage = goToArtistPage
+        )
+    }
+}
+
+private fun LazyListScope.playlistDetails(
+    playlist: PlaylistData,
+    onPlayAllClick: () -> Unit,
+    onShareClick: () -> Unit,
+    onTrackClick: (PlaylistTrack) -> Unit,
+    goToArtistPage: (String) -> Unit,
+) {
+    item(key = "playlist_heading") {
+        AnimatedContent(
+            targetState = playlist,
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(brush = ListenBrainzTheme.colorScheme.userPageGradient)
+        ) { targetPlaylist ->
+            PlaylistHeadingAndDescription(
+                title = targetPlaylist.title,
+                tracksCount = targetPlaylist.track.size,
+                lastUpdatedDate = targetPlaylist.date,
+                description = targetPlaylist.annotation,
+                onPlayAllClick = onPlayAllClick,
+                onShareClick = onShareClick
+            )
+        }
+    }
+
+    if (playlist.track.isEmpty()) {
+        item {
+            EmptyState(title = "This playlist has no tracks")
+        }
+    } else {
+        items(playlist.track) { track ->
+            PlaylistTrackItem(
+                track = track,
+                onTrackClick = onTrackClick,
+                goToArtistPage = goToArtistPage
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlaylistTrackItem(
+    track: PlaylistTrack,
+    onTrackClick: (PlaylistTrack) -> Unit,
+    goToArtistPage: (String) -> Unit,
+) {
+    val additionalMetadata = track.extension.trackExtensionData.additionalMetadata
+    ListenCardSmallDefault(
+        modifier = Modifier.padding(
+            horizontal = ListenBrainzTheme.paddings.horizontal,
+            vertical = ListenBrainzTheme.paddings.lazyListAdjacent
+        ),
+        metadata = track.toMetadata(),
+        coverArtUrl = getCoverArtUrl(
+            caaReleaseMbid = additionalMetadata.caaReleaseMbid,
+            caaId = additionalMetadata.caaId
+        ),
+        goToArtistPage = goToArtistPage,
+        onClick = {
+            onTrackClick(track)
+        },
+        trailingContent = {
+            Text(
+                modifier = Modifier.padding(bottom = 4.dp),
+                text = formatDurationSeconds(
+                    track.duration?.div(1000) ?: 0
+                ),
+                style = TextStyle(
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                ),
+                color = ListenBrainzTheme.colorScheme.listenText.copy(
+                    alpha = 0.8f
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        },
+    )
+}
+
+private fun LazyListScope.createdForYouShimmer(shimmer: Shimmer) {
+    item {
+        LazyRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = ListenBrainzTheme.paddings.defaultPadding),
+            contentPadding = PaddingValues(horizontal = ListenBrainzTheme.paddings.horizontal),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            items(SHIMMER_ITEM_COUNT, contentType = { "shimmer" }) {
+                ShimmerPlaylistTitleCardItem(shimmer)
+            }
+        }
+    }
+    playlistDetailsShimmer(shimmer)
+}
+
+private fun LazyListScope.playlistDetailsShimmer(shimmer: Shimmer) {
+    item {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(brush = ListenBrainzTheme.colorScheme.userPageGradient)
+        ) {
+            ShimmerPlaylistDescriptionItem(shimmer)
+        }
+    }
+    items(SHIMMER_ITEM_COUNT, contentType = { "shimmer" }) {
+        ShimmerPlaylistDataItem(shimmer)
+    }
+}
+
 @Composable
 fun ShimmerPlaylistTitleCardItem(
     shimmer: Shimmer,
@@ -362,7 +356,7 @@ fun ShimmerPlaylistTitleCardItem(
 ) {
     Box(
         modifier = modifier
-            .size(140.dp)
+            .size(PLAYLIST_TITLE_CARD_SIZE)
             .clip(shape = ListenBrainzTheme.shapes.listenCardSmall)
             .shimmer(shimmer)
             .background(
@@ -377,11 +371,14 @@ fun ShimmerPlaylistDescriptionItem(shimmer: Shimmer) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(16.dp)
+            .padding(
+                horizontal = ListenBrainzTheme.paddings.horizontal,
+                vertical = ListenBrainzTheme.paddings.defaultPadding
+            )
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxWidth(0.8f)
                 .height(30.dp)
                 .shimmer(shimmer)
                 .background(
@@ -389,10 +386,10 @@ fun ShimmerPlaylistDescriptionItem(shimmer: Shimmer) {
                     RoundedCornerShape(4.dp)
                 )
         )
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(4.dp))
         Box(
             modifier = Modifier
-                .width(300.dp)
+                .fillMaxWidth(0.6f)
                 .height(16.dp)
                 .shimmer(shimmer)
                 .background(
@@ -404,25 +401,27 @@ fun ShimmerPlaylistDescriptionItem(shimmer: Shimmer) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(60.dp)
+                .height(40.dp)
                 .shimmer(shimmer)
                 .background(
                     color = Color.Gray.copy(alpha = 0.8f),
                     RoundedCornerShape(4.dp)
                 )
         )
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(16.dp))
         Box(
             modifier = Modifier
+                .align(alignment = Alignment.End)
+                .size(
+                    width = 100.dp,
+                    height = 40.dp
+                )
                 .shimmer(shimmer)
                 .background(
                     color = Color.Gray.copy(alpha = 0.8f),
-                    CircleShape
+                    RoundedCornerShape(20.dp)
                 )
-                .padding(vertical = 18.dp, horizontal = 50.dp)
-                .align(alignment = Alignment.End)
         )
-        Spacer(modifier = Modifier.height(12.dp))
     }
 }
 
@@ -431,28 +430,22 @@ fun ShimmerPlaylistDataItem(shimmer: Shimmer) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(
+                horizontal = ListenBrainzTheme.paddings.horizontal,
+                vertical = ListenBrainzTheme.paddings.lazyListAdjacent
+            )
             .height(ListenBrainzTheme.sizes.listenCardHeight)
-            .padding(horizontal = 7.dp)
-            .background(
-                Color.Gray.copy(alpha = 0.1f),
-                RoundedCornerShape(6.dp)
-            ),
+            .clip(ListenBrainzTheme.shapes.listenCardSmall)
+            .background(Color.Gray.copy(alpha = 0.1f)),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .height(72.dp)
-                .width(60.dp)
+                .size(ListenBrainzTheme.sizes.listenCardHeight)
                 .shimmer(shimmer)
-                .background(
-                    Color.Gray.copy(alpha = 0.8f),
-                    RoundedCornerShape(
-                        topStart = 6.dp,
-                        bottomStart = 6.dp
-                    )
-                )
+                .background(Color.Gray.copy(alpha = 0.8f))
         )
-        Spacer(modifier = Modifier.padding(6.dp))
+        Spacer(modifier = Modifier.width(ListenBrainzTheme.paddings.coverArtAndTextGap))
         Column(
             modifier = Modifier.fillMaxHeight(),
             verticalArrangement = Arrangement.Center
@@ -482,8 +475,8 @@ fun ShimmerPlaylistDataItem(shimmer: Shimmer) {
         Spacer(modifier = Modifier.weight(1f))
         Box(
             modifier = Modifier
-                .padding(end = 26.dp)
-                .width(80.dp)
+                .padding(end = ListenBrainzTheme.paddings.insideCard)
+                .width(32.dp)
                 .height(10.dp)
                 .shimmer(shimmer)
                 .background(
@@ -494,67 +487,59 @@ fun ShimmerPlaylistDataItem(shimmer: Shimmer) {
     }
 }
 
-@Preview(showBackground = true)
 @Composable
-fun CreatedForScreenPreview() {
-    ListenBrainzTheme {
-        val playlistTrack = PlaylistTrack(
-            title = "Goodbyes",
-            identifier = listOf("https://musicbrainz.org/recording/c8162486-f1a6-4673-88a2-e70c2112c221"),
-            duration = 174853,
-            extension = TrackExtension(
-                trackExtensionData = TrackExtensionData(
-                    additionalMetadata = AdditionalMetadataTrack(
-                        caaId = 24593316652,
-                        caaReleaseMbid = "0b751b1b-f420-46e9-b2b5-108615b8427f"
-                    )
-                )
-            )
-        )
+private fun CreatedForYouScreenPreview(uiState: CreatedForTabUIState) {
+    PreviewSurface {
         CreatedForYouScreen(
-            uiState = ProfileUiState(
-                createdForTabUIState = CreatedForTabUIState(
-                    createdForYouPlaylists = listOf(
-                        UserPlaylists(
-                            playlist = UserPlaylist(
-                                annotation = "\"<p>The ListenBrainz Weekly Exploration playlist helps you discover new music! \\n    It may require active listening and skips. The playlist features tracks you haven't heard before, \\n    selected by a collaborative filtering algorithm.</p>\\n\\n    <p>Updated every Monday morning based on your timezone.</p>\\n\"",
-                                creator = "listenbrainz",
-                                date = "2025-01-20T00:09:28.012627+00:00",
-                                identifier = "\"https://listenbrainz.org/playlist/66d1b8fb-f5ed-4f82-b8e2-eac48f2fd278\"",
-                                title = "Weekly Exploration for hemang-mishra, week of 2025-01-20 Mon"
-                            )
-                        ),
-                        UserPlaylists(
-                            playlist = UserPlaylist(
-                                annotation = "\"<p>The ListenBrainz Weekly Exploration playlist helps you discover new music! \\n    It may require active listening and skips. The playlist features tracks you haven't heard before, \\n    selected by a collaborative filtering algorithm.</p>\\n\\n    <p>Updated every Monday morning based on your timezone.</p>\\n\"",
-                                creator = "listenbrainz",
-                                date = "2025-01-20T00:09:28.012627+00:00",
-                                identifier = "\"https://listenbrainz.org/playlist/66d1b8fb-f5ed-4f82-b8e2-eac48f2fd279\"",
-                                title = "Weekly Exploration for hemang-mishra, week of 2025-01-20 Mon"
-                            )
-                        ),
-                    ),
-                    createdForYouPlaylistData = mapOf(
-                        "66d1b8fb-f5ed-4f82-b8e2-eac48f2fd278" to PlaylistData(
-                            title = "Playlist 1",
-                            track = listOf(
-                                playlistTrack,
-                                playlistTrack,
-                                playlistTrack
-                            ),
-                            date = "2025-01-13T00:07:44.741098+00:00",
-                            annotation = "<p>The ListenBrainz Weekly Exploration playlist helps you discover new music! \\n    It may require active listening and skips. The playlist features tracks you haven't heard before, \\n    selected by a collaborative filtering algorithm.</p>\\n\\n    <p>Updated every Monday morning based on your timezone.</p>"
-                        )
-                    )
-                )
-            ),
-            fetchCreatedForYouPlaylists = {},
+            uiState = uiState,
+            onRefresh = {},
+            onPlaylistSelect = {},
+            onPlaylistRetry = {},
             onPlaylistSaveClick = {},
             onPlayAllClick = {},
             onShareClick = {},
             onTrackClick = {},
-            goToArtistPage = {},
-            onRetryDataFetch = {}
+            goToArtistPage = {}
         )
     }
+}
+
+@PreviewLightDark
+@Composable
+private fun CreatedForYouScreenLoadingPreview() {
+    CreatedForYouScreenPreview(
+        uiState = CreatedForYouScreenMockData.loadingState
+    )
+}
+
+@PreviewLightDark
+@Composable
+private fun CreatedForYouScreenEmptyPreview() {
+    CreatedForYouScreenPreview(
+        uiState = CreatedForYouScreenMockData.emptyState
+    )
+}
+
+@PreviewLightDark
+@Composable
+private fun CreatedForYouScreenSuccessPreview() {
+    CreatedForYouScreenPreview(
+        uiState = CreatedForYouScreenMockData.successState
+    )
+}
+
+@PreviewLightDark
+@Composable
+private fun CreatedForYouScreenFailurePreview() {
+    CreatedForYouScreenPreview(
+        uiState = CreatedForYouScreenMockData.failureState
+    )
+}
+
+@PreviewLightDark
+@Composable
+private fun CreatedForYouScreenPlaylistFailurePreview() {
+    CreatedForYouScreenPreview(
+        uiState = CreatedForYouScreenMockData.playlistFailureState
+    )
 }

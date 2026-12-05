@@ -7,12 +7,12 @@ import kotlinx.coroutines.withContext
 import org.listenbrainz.shared.model.Listen
 import org.listenbrainz.shared.model.ResponseError
 import org.listenbrainz.shared.repository.listens.ListensRepository
+import org.listenbrainz.shared.util.PagingLoadException
 import org.listenbrainz.shared.util.Resource
 import kotlin.time.Clock
 
 class UserListensPagingSource(
     private val usernameProvider: suspend () -> String?,
-    private val onError: (error: ResponseError?) -> Unit,
     private val listensRepository: ListensRepository,
     private val ioDispatcher: CoroutineDispatcher,
 ) : PagingSource<Long, Listen>() {
@@ -27,8 +27,7 @@ class UserListensPagingSource(
             val error = ResponseError.BadRequest(
                 actualResponse = "Some error occurred! Username not found"
             )
-            onError(error)
-            return LoadResult.Error(Exception(error.toast))
+            return LoadResult.Error(PagingLoadException(error))
         }
 
         val result = withContext(ioDispatcher) {
@@ -60,10 +59,7 @@ class UserListensPagingSource(
                 )
             }
 
-            else -> {
-                onError(result.error)
-                LoadResult.Error(Exception(result.error?.toast))
-            }
+            else -> LoadResult.Error(PagingLoadException(result.error))
         }
     }
 }

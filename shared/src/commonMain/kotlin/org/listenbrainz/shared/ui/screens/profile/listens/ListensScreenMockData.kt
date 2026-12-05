@@ -2,17 +2,16 @@ package org.listenbrainz.shared.ui.screens.profile.listens
 
 import androidx.paging.PagingData
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.listenbrainz.shared.model.AdditionalInfo
 import org.listenbrainz.shared.model.Listen
 import org.listenbrainz.shared.model.MbidMapping
+import org.listenbrainz.shared.model.ResponseError
 import org.listenbrainz.shared.model.SimilarUser
 import org.listenbrainz.shared.model.TrackMetadata
 import org.listenbrainz.shared.model.feed.FeedListenArtist
 import org.listenbrainz.shared.model.user.Artist
 import org.listenbrainz.shared.ui.screens.profile.ListensTabUiState
-import org.listenbrainz.shared.ui.screens.profile.ProfileUiState
-import org.listenbrainz.shared.ui.screens.settings.PreferencesUiState
 
 /**
  * Mock data for ListensScreen previews and testing
@@ -345,82 +344,44 @@ object ListensScreenMockData {
         )
     )
 
-    // Complete mock with all data
-    val mockProfileUiState get() = ProfileUiState(
-        isSelf = false,
-        listensTabUiState = ListensTabUiState(
-            isLoading = false,
-            listenCount = 8932,
-            followersCount = 18,
-            followingCount = 32,
-            recentListens = flow { emit(PagingData.from(mockListens)) },
-            followers = mockFollowers,
-            following = mockFollowing,
-            similarUsers = mockSimilarUsers,
-            similarArtists = mockArtists,
-            compatibility = 0.73f,
-            isFollowing = false
-        )
+    const val LOGGED_IN_USER = "pranavkonidena"
+
+    val loadingState get() = ListensTabUiState(
+        isLoading = true,
+        recentListens = emptyFlow()
     )
 
-    // Self profile variant
-    val mockProfileUiStateSelf get() = mockProfileUiState.copy(
-        isSelf = true,
-        listensTabUiState = mockProfileUiState.listensTabUiState.copy(
-            listenCount = 15847,
-            followersCount = 23,
-            followingCount = 45,
-            compatibility = null
-        )
+    // Paging data is held in a StateFlow so LazyPagingItems reads it on the first frame in static previews.
+    val successState get() = ListensTabUiState(
+        isLoading = false,
+        listenCount = 8932,
+        followersCount = 18,
+        followingCount = 32,
+        recentListens = MutableStateFlow(PagingData.from(mockListens)),
+        followers = mockFollowers,
+        following = mockFollowing,
+        similarUsers = mockSimilarUsers,
+        similarArtists = mockArtists,
+        compatibility = 0.73f,
+        isFollowing = false
     )
 
-    // Following state variant
-    val mockProfileUiStateFollowing get() = mockProfileUiState.copy(
-        listensTabUiState = mockProfileUiState.listensTabUiState.copy(
-            isFollowing = true
-        )
+    val emptyState get() = ListensTabUiState(
+        isLoading = false,
+        listenCount = 0,
+        followersCount = 0,
+        followingCount = 0,
+        recentListens = MutableStateFlow(PagingData.empty()),
+        followers = emptyList(),
+        following = emptyList(),
+        similarUsers = emptyList(),
+        similarArtists = emptyList(),
+        compatibility = 0f,
+        isFollowing = false
     )
 
-    // User with no data
-    val mockProfileUiStateNoData get() = ProfileUiState(
-        isSelf = false,
-        listensTabUiState = ListensTabUiState(
-            isLoading = false,
-            listenCount = 0,
-            followersCount = 0,
-            followingCount = 0,
-            recentListens = emptyFlow(),
-            followers = emptyList(),
-            following = emptyList(),
-            similarUsers = emptyList(),
-            similarArtists = emptyList(),
-            compatibility = 0f,
-            isFollowing = false
-        )
-    )
-
-    // Convenience aliases for backward compatibility
-    val mockProfileUiStateOther get() = mockProfileUiState
-    val mockProfileUiStateMinimal get() = mockProfileUiState.copy(
-        listensTabUiState = mockProfileUiState.listensTabUiState.copy(
-            listenCount = 42,
-            followersCount = 0,
-            followingCount = 1,
-            recentListens = flow { emit(PagingData.from(mockListens.take(3))) },
-            followers = emptyList(),
-            following = listOf(Pair("music_admin", true)),
-            similarUsers = emptyList(),
-            similarArtists = emptyList(),
-            compatibility = 0.12f
-        )
-    )
-
-    val mockPreferencesUiState get() = PreferencesUiState(
-        isSpotifyLinked = true,
-        username = "pranavkonidena",
-        accessToken = "mock_access_token_12345",
-        isNotificationServiceAllowed = true,
-        listeningWhitelist = listOf("Spotify", "YouTube Music", "Apple Music"),
-        listeningApps = listOf("Spotify", "YouTube Music")
+    val failureState get() = ListensTabUiState(
+        isLoading = false,
+        error = ResponseError.NetworkError()
     )
 }

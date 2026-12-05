@@ -1,6 +1,5 @@
 package org.listenbrainz.shared.ui.screens.profile.createdforyou
 
-import androidx.compose.ui.tooling.preview.AndroidUiModes.UI_MODE_NIGHT_YES
 import org.listenbrainz.shared.resources.Res
 import org.listenbrainz.shared.resources.playlist_play_btn
 import org.listenbrainz.shared.resources.playlist_share_btn
@@ -34,11 +33,12 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.listenbrainz.shared.ui.theme.ListenBrainzTheme
 import org.listenbrainz.shared.ui.theme.lb_purple
+import org.listenbrainz.shared.util.PreviewSurface
 import org.listenbrainz.shared.util.Utils.removeHtmlTags
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
@@ -53,89 +53,52 @@ import kotlin.time.Clock
 // PlaylistHeadingAndDescription composable is used to display the heading and description of a playlist.
 @Composable
 fun PlaylistHeadingAndDescription(
-    title: String,
+    title: String?,
     tracksCount: Int,
-    lastUpdatedDate: String,
-    description: String,
+    lastUpdatedDate: String?,
+    description: String?,
     onShareClick: () -> Unit,
     onPlayAllClick: () -> Unit
 ) {
-    var isReadMoreEnabled by remember {
-        mutableStateOf(true)
-    }
     var isHeadingExpanded by remember {
         mutableStateOf(false)
-    }
-    var isReadMoreRequired by remember {
-        mutableStateOf<Boolean?>(null)
     }
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(16.dp)
+            .padding(
+                horizontal = ListenBrainzTheme.paddings.horizontal,
+                vertical = ListenBrainzTheme.paddings.defaultPadding
+            )
             .animateContentSize()
     ) {
-        Text(
-            text = title,
-            style = TextStyle(
-                fontSize = 26.sp,
-                fontWeight = FontWeight.ExtraBold
-            ),
-            maxLines = if (isHeadingExpanded) Int.MAX_VALUE else 1,
-            color = ListenBrainzTheme.colorScheme.listenText,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.clickable {
-                isHeadingExpanded = !isHeadingExpanded
-            }
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Row {
+        if (!title.isNullOrBlank()) {
             Text(
-                text = "$tracksCount tracks",
-                color = ListenBrainzTheme.colorScheme.onBackground
-            )
-            Text(
-                text = remember(lastUpdatedDate) {
-                    " | Updated ${formatDateLegacy(lastUpdatedDate)}"
+                text = title,
+                style = TextStyle(
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.ExtraBold
+                ),
+                maxLines = if (isHeadingExpanded) {
+                    Int.MAX_VALUE
+                } else {
+                    1
                 },
-                color = ListenBrainzTheme.colorScheme.listenText.copy(alpha = 0.6f)
-            )
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        Column(
-            modifier = Modifier.clickable {
-                if(isReadMoreRequired == true)
-                isReadMoreEnabled = !isReadMoreEnabled
-            }
-        ) {
-            Text(
-                text = remember(description) {
-                    removeExcessiveSpaces(removeHtmlTags(description)).trim()
-                },
-                color = ListenBrainzTheme.colorScheme.listenText.copy(0.5f),
-                fontStyle = FontStyle.Italic,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp,
-                letterSpacing = 0.1.sp,
-                maxLines = if (isReadMoreEnabled) 2 else Int.MAX_VALUE,
+                color = ListenBrainzTheme.colorScheme.listenText,
                 overflow = TextOverflow.Ellipsis,
-                onTextLayout = { onTextLayout ->
-                    isReadMoreEnabled = onTextLayout.hasVisualOverflow
-                    if(isReadMoreRequired == null)
-                    isReadMoreRequired = onTextLayout.hasVisualOverflow
+                modifier = Modifier.clickable {
+                    isHeadingExpanded = !isHeadingExpanded
                 }
             )
             Spacer(modifier = Modifier.height(4.dp))
-            if(isReadMoreRequired == true)
-            Text(
-                text = if (isReadMoreEnabled) "read more" else "read less",
-                style = TextStyle(
-                    fontWeight = FontWeight.Medium,
-                    fontStyle = FontStyle.Italic
-                ),
-                color = ListenBrainzTheme.colorScheme.listenText
-            )
-
+        }
+        PlaylistTracksCountAndDate(
+            tracksCount = tracksCount,
+            lastUpdatedDate = lastUpdatedDate
+        )
+        if (!description.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(8.dp))
+            PlaylistDescription(description = description)
         }
         Spacer(modifier = Modifier.height(16.dp))
         PlayAndShareButtons(
@@ -143,6 +106,84 @@ fun PlaylistHeadingAndDescription(
             onShareClick = onShareClick,
             onPlayAllClick = onPlayAllClick
         )
+    }
+}
+
+@Composable
+private fun PlaylistTracksCountAndDate(
+    tracksCount: Int,
+    lastUpdatedDate: String?
+) {
+    val formattedDate = remember(lastUpdatedDate) {
+        lastUpdatedDate?.let { formatDateLegacy(it) }
+    }
+    Row {
+        Text(
+            text = if (tracksCount == 1) {
+                "1 track"
+            } else {
+                "$tracksCount tracks"
+            },
+            color = ListenBrainzTheme.colorScheme.listenText
+        )
+        if (!formattedDate.isNullOrEmpty()) {
+            Text(
+                text = " | Updated $formattedDate",
+                color = ListenBrainzTheme.colorScheme.listenText.copy(alpha = 0.6f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlaylistDescription(description: String) {
+    var isExpanded by remember(description) {
+        mutableStateOf(false)
+    }
+    var isTruncated by remember(description) {
+        mutableStateOf(false)
+    }
+    Column(
+        modifier = Modifier.clickable(enabled = isTruncated || isExpanded) {
+            isExpanded = !isExpanded
+        }
+    ) {
+        Text(
+            text = remember(description) {
+                removeExcessiveSpaces(removeHtmlTags(description)).trim()
+            },
+            color = ListenBrainzTheme.colorScheme.listenText.copy(0.5f),
+            fontStyle = FontStyle.Italic,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 14.sp,
+            letterSpacing = 0.1.sp,
+            maxLines = if (isExpanded) {
+                Int.MAX_VALUE
+            } else {
+                2
+            },
+            overflow = TextOverflow.Ellipsis,
+            onTextLayout = { layoutResult ->
+                if (!isExpanded) {
+                    isTruncated = layoutResult.hasVisualOverflow
+                }
+            }
+        )
+        if (isTruncated || isExpanded) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = if (isExpanded) {
+                    "read less"
+                } else {
+                    "read more"
+                },
+                style = TextStyle(
+                    fontWeight = FontWeight.Medium,
+                    fontStyle = FontStyle.Italic
+                ),
+                color = ListenBrainzTheme.colorScheme.listenText
+            )
+        }
     }
 }
 
@@ -227,25 +268,10 @@ fun removeExcessiveSpaces(input: String): String {
 }
 
 
-@Preview(showBackground = true)
+@PreviewLightDark
 @Composable
-fun WeeklyExplorationCardPreview() {
-    ListenBrainzTheme {
-        PlaylistHeadingAndDescription(
-            title = "Weekly Exploration",
-            tracksCount = 10,
-            lastUpdatedDate = "2025-01-06T00:14:18.151711+00:00",
-            description = "This is a weekly exploration playlist. It contains tracks that you might like. This is a weekly exploration playlist. It contains tracks that you might like.",
-            onShareClick = {},
-            onPlayAllClick = {}
-        )
-    }
-}
-
-@Preview(uiMode = UI_MODE_NIGHT_YES, showBackground = true)
-@Composable
-fun WeeklyExplorationCardPreviewDark() {
-    ListenBrainzTheme() {
+private fun PlaylistHeadingAndDescriptionPreview() {
+    PreviewSurface {
         PlaylistHeadingAndDescription(
             title = "Weekly Exploration",
             tracksCount = 10,

@@ -2,7 +2,6 @@ package org.listenbrainz.shared.ui.screens.profile.playlists
 
 import org.listenbrainz.shared.ui.components.snackbar.SnackbarMessage
 import org.listenbrainz.shared.ui.components.snackbar.LocalSnackbarController
-import androidx.compose.ui.tooling.preview.AndroidUiModes
 import org.listenbrainz.shared.resources.playlist_collab
 import org.listenbrainz.shared.resources.Res
 import org.listenbrainz.shared.resources.playlist_gridview
@@ -12,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -20,9 +20,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.ExperimentalMaterialApi
@@ -33,45 +36,79 @@ import androidx.compose.material.pullrefresh.PullRefreshIndicator
 import androidx.compose.material.pullrefresh.PullRefreshState
 import androidx.compose.material.pullrefresh.pullRefresh
 import androidx.compose.material.pullrefresh.rememberPullRefreshState
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import org.jetbrains.compose.resources.painterResource
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
+import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.valentinilk.shimmer.Shimmer
 import com.valentinilk.shimmer.ShimmerBounds
 import com.valentinilk.shimmer.rememberShimmer
 import com.valentinilk.shimmer.shimmer
+import org.jetbrains.compose.resources.painterResource
+import org.listenbrainz.shared.model.ResponseError
 import org.listenbrainz.shared.model.userPlaylist.UserPlaylist
 import org.listenbrainz.shared.ui.components.ToggleChips
-import org.listenbrainz.shared.ui.screens.feed.RetryButton
 import org.listenbrainz.shared.ui.screens.playlist.CreateEditPlaylistScreen
+import org.listenbrainz.shared.ui.components.EmptyState
+import org.listenbrainz.shared.ui.components.ErrorState
 import org.listenbrainz.shared.ui.screens.profile.createdforyou.formatDateLegacy
 import org.listenbrainz.shared.ui.theme.ListenBrainzTheme
-import org.listenbrainz.shared.ui.theme.lb_purple_night
+import org.listenbrainz.shared.util.PreviewSurface
+import org.listenbrainz.shared.util.RefreshFailureSnackbar
 import org.listenbrainz.shared.util.SHIMMER_ITEM_COUNT
-import org.listenbrainz.shared.util.isLoadingFirstPage
 import org.listenbrainz.shared.util.shareLink
+import org.listenbrainz.shared.util.toResponseError
 import org.listenbrainz.shared.viewmodel.PlaylistDataViewModel
 import org.listenbrainz.shared.viewmodel.UserViewModel
 
-@OptIn(ExperimentalMaterialApi::class, ExperimentalMaterial3Api::class)
+// Lets the last row scroll clear of the create-playlist FAB.
+private val BottomPaddingAboveFab = 88.dp
+
+private sealed interface PlaylistSectionState {
+    data object Loading : PlaylistSectionState
+    data object Empty : PlaylistSectionState
+    data class Failed(val error: ResponseError?) : PlaylistSectionState
+    class Loaded(
+        val itemCount: Int,
+        val getPlaylist: (index: Int) -> UserPlaylist?,
+        val appendError: ResponseError?,
+    ) : PlaylistSectionState
+}
+
+private fun LazyPagingItems<UserPlaylist>.toSectionState(): PlaylistSectionState {
+    val refresh = loadState.refresh
+    return when {
+        itemCount > 0 -> PlaylistSectionState.Loaded(
+            itemCount = itemCount,
+            getPlaylist = this::get,
+            appendError = (loadState.append as? LoadState.Error)?.toResponseError()
+        )
+
+        refresh is LoadState.Loading -> PlaylistSectionState.Loading
+
+        refresh is LoadState.Error -> PlaylistSectionState.Failed(
+            error = refresh.toResponseError()
+        )
+
+        else -> PlaylistSectionState.Empty
+    }
+}
+
+@OptIn(ExperimentalMaterialApi::class)
 @Composable
 fun UserPlaylistScreen(
     userViewModel: UserViewModel,
@@ -80,80 +117,54 @@ fun UserPlaylistScreen(
 ) {
     val snackbarController = LocalSnackbarController.current
     val uiState by userViewModel.uiState.collectAsState()
-    val userPlaylistsData = uiState.playlistTabUIState.userPlaylists.collectAsLazyPagingItems()
-    val collabPlaylistsData = uiState.playlistTabUIState.collabPlaylists.collectAsLazyPagingItems()
-    var currentPlaylistView by remember {
-        mutableStateOf(PlaylistView.GRID)
-    }
-    var isCurrentScreenCollab by remember { mutableStateOf(false) }
-    val isRefreshing = remember(
-        isCurrentScreenCollab,
-        userPlaylistsData.loadState.refresh,
-        collabPlaylistsData.loadState.refresh
-    ) {
-        if (isCurrentScreenCollab) {
-            collabPlaylistsData.loadState.refresh is LoadState.Loading
-        } else {
-            userPlaylistsData.loadState.refresh is LoadState.Loading
-        }
-    }
-    val isLoadingFirstPage = if (isCurrentScreenCollab) {
-        collabPlaylistsData.isLoadingFirstPage
-    } else {
-        userPlaylistsData.isLoadingFirstPage
-    }
+    val userPlaylistsData = userViewModel.userPlaylists.collectAsLazyPagingItems()
+    val collabPlaylistsData = userViewModel.collabPlaylists.collectAsLazyPagingItems()
+    RefreshFailureSnackbar(userPlaylistsData)
+    RefreshFailureSnackbar(collabPlaylistsData)
+    var currentPlaylistView by rememberSaveable { mutableStateOf(PlaylistView.GRID) }
+    var currentPlaylistType by rememberSaveable { mutableStateOf(PlaylistType.USER_PLAYLIST) }
     var isBottomSheetVisible by rememberSaveable { mutableStateOf(false) }
+    var currentMBID by rememberSaveable { mutableStateOf<String?>(null) }
+
+    fun playlistsDataOf(playlistType: PlaylistType): LazyPagingItems<UserPlaylist> =
+        when (playlistType) {
+            PlaylistType.USER_PLAYLIST -> userPlaylistsData
+            PlaylistType.COLLABORATIVE -> collabPlaylistsData
+        }
+
+    val currentPlaylistsData = playlistsDataOf(currentPlaylistType)
+    // The first load shows shimmer instead, so only a reload of shown items counts as refreshing.
+    val isRefreshing = currentPlaylistsData.loadState.refresh is LoadState.Loading &&
+            currentPlaylistsData.itemCount > 0
 
     val pullRefreshState = rememberPullRefreshState(
         refreshing = isRefreshing,
-        onRefresh = {
-            if (isCurrentScreenCollab) {
-                collabPlaylistsData.refresh()
-            } else {
-                userPlaylistsData.refresh()
-            }
-        }
+        onRefresh = { currentPlaylistsData.refresh() }
     )
-    var currentMBID by remember {
-        mutableStateOf<String?>(null)
-    }
 
     UserPlaylistScreenBase(
         pullRefreshState = pullRefreshState,
         isRefreshing = isRefreshing,
-        isLoadingFirstPage = isLoadingFirstPage,
-        userPlaylistDataSize = userPlaylistsData.itemCount,
-        collabPlaylistDataSize = collabPlaylistsData.itemCount,
-        getUserPlaylist = { index ->
-            userPlaylistsData[index]
-        },
-        getPlaylistCoverArt = userViewModel::fetchCoverArt,
-        getCollabPlaylist = { index ->
-            collabPlaylistsData[index]
-        },
-        isCurrentScreenCollab = isCurrentScreenCollab,
+        isUserSelf = uiState.isSelf,
+        currentPlaylistType = currentPlaylistType,
         currentPlaylistView = currentPlaylistView,
-        onPlaylistSectionClick = {
-            isCurrentScreenCollab = false
-        },
-        onCollabSectionClick = {
-            isCurrentScreenCollab = true
-        },
+        userPlaylists = userPlaylistsData.toSectionState(),
+        collabPlaylists = collabPlaylistsData.toSectionState(),
+        cachedCoverArt = userViewModel::cachedCoverArt,
+        getPlaylistCoverArt = userViewModel::fetchCoverArt,
+        onPlaylistTypeChange = { currentPlaylistType = it },
         onClickPlaylistViewChange = {
-            if (currentPlaylistView == PlaylistView.LIST) {
-                currentPlaylistView = PlaylistView.GRID
-            } else {
-                currentPlaylistView = PlaylistView.LIST
+            currentPlaylistView = when (currentPlaylistView) {
+                PlaylistView.LIST -> PlaylistView.GRID
+                PlaylistView.GRID -> PlaylistView.LIST
             }
         },
         onClickPlaylist = { playlist ->
             playlist.getPlaylistMBID()?.let { goToPlaylist(it) }
         },
-        onRetry = {
-            collabPlaylistsData.refresh()
-            userPlaylistsData.refresh()
+        onRetry = { playlistType ->
+            playlistsDataOf(playlistType).retry()
         },
-        isUserSelf = uiState.isSelf,
         onCreatePlaylistClick = {
             isBottomSheetVisible = true
         },
@@ -182,7 +193,7 @@ fun UserPlaylistScreen(
                 }
 
                 PlaylistDropdownItems.SHARE -> {
-                    playlist.identifier?.let{
+                    playlist.identifier?.let {
                         shareLink(it)
                     } ?: run {
                         snackbarController.show(SnackbarMessage.error("Link not found"))
@@ -205,182 +216,107 @@ fun UserPlaylistScreen(
         currentMBID = null
         isBottomSheetVisible = false
     }
-
 }
-
 
 @OptIn(ExperimentalMaterialApi::class)
 @Composable
 private fun UserPlaylistScreenBase(
     pullRefreshState: PullRefreshState,
     isRefreshing: Boolean,
-    isLoadingFirstPage: Boolean,
     isUserSelf: Boolean,
-    userPlaylistDataSize: Int,
-    collabPlaylistDataSize: Int,
-    isCurrentScreenCollab: Boolean,
-    getPlaylistCoverArt: suspend (UserPlaylist) -> String?,
-    getUserPlaylist: (Int) -> UserPlaylist?,
-    getCollabPlaylist: (Int) -> UserPlaylist?,
+    currentPlaylistType: PlaylistType,
     currentPlaylistView: PlaylistView,
-    onPlaylistSectionClick: () -> Unit,
-    onCollabSectionClick: () -> Unit,
+    userPlaylists: PlaylistSectionState,
+    collabPlaylists: PlaylistSectionState,
+    cachedCoverArt: (UserPlaylist) -> String?,
+    getPlaylistCoverArt: suspend (UserPlaylist) -> String?,
+    onPlaylistTypeChange: (PlaylistType) -> Unit,
     onClickPlaylistViewChange: () -> Unit,
     onClickPlaylist: (UserPlaylist) -> Unit,
-    onRetry: () -> Unit,
+    onRetry: (PlaylistType) -> Unit,
     onDropdownItemClick: (PlaylistDropdownItems, UserPlaylist) -> Unit,
     onCreatePlaylistClick: () -> Unit
 ) {
-
     val shimmerInstance = rememberShimmer(
         shimmerBounds = ShimmerBounds.View
     )
+    val contentPadding = PaddingValues(
+        start = ListenBrainzTheme.paddings.horizontal,
+        end = ListenBrainzTheme.paddings.horizontal,
+        top = ListenBrainzTheme.paddings.vertical,
+        bottom = if (isUserSelf) {
+            BottomPaddingAboveFab
+        } else {
+            ListenBrainzTheme.paddings.vertical
+        }
+    )
+
+    val currentSection = when (currentPlaylistType) {
+        PlaylistType.USER_PLAYLIST -> userPlaylists
+        PlaylistType.COLLABORATIVE -> collabPlaylists
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .pullRefresh(pullRefreshState)
+            .pullRefresh(
+                state = pullRefreshState,
+                enabled = currentSection !is PlaylistSectionState.Loading
+            )
     ) {
         Column(
             modifier = Modifier.fillMaxSize()
         ) {
             PlaylistScreenTopSection(
                 modifier = Modifier.fillMaxWidth(),
-                playlistType = if (isCurrentScreenCollab) PlaylistType.COLLABORATIVE else PlaylistType.USER_PLAYLIST,
+                playlistType = currentPlaylistType,
                 playlistView = currentPlaylistView,
-                onUserPlaylistClick = onPlaylistSectionClick,
-                onCollabPlaylistClick = onCollabSectionClick,
+                onPlaylistTypeChange = onPlaylistTypeChange,
                 onClickPlaylistViewChange = onClickPlaylistViewChange,
             )
-            AnimatedContent(isCurrentScreenCollab) { isCurrentScreenCollab ->
-                if (
-                    isLoadingFirstPage ||
-                    (isCurrentScreenCollab && collabPlaylistDataSize != 0) ||
-                    (!isCurrentScreenCollab && userPlaylistDataSize != 0)
-                ) {
-                    AnimatedContent(currentPlaylistView) { currentPlaylistView ->
-                        when (currentPlaylistView) {
-                            PlaylistView.LIST -> {
-                                LazyColumn(
-                                    modifier = Modifier.padding(
-                                        ListenBrainzTheme.paddings.horizontal
-                                    )
-                                ) {
-                                    if (isLoadingFirstPage) {
-                                        items(SHIMMER_ITEM_COUNT, contentType = { "shimmer" }) {
-                                            ShimmerListItem(shimmerInstance)
-                                            Spacer(modifier = Modifier.height(8.dp))
-                                        }
-                                    } else {
-                                        items(if (isCurrentScreenCollab) collabPlaylistDataSize else userPlaylistDataSize) { index ->
-                                            val playlist =
-                                                if (isCurrentScreenCollab) getCollabPlaylist(
-                                                    index
-                                                ) else getUserPlaylist(
-                                                    index
-                                                )
-                                            if (playlist != null) {
-                                                val coverArt by produceState<String?>(
-                                                    initialValue = null,
-                                                    key1 = playlist
-                                                ) {
-                                                    value = getPlaylistCoverArt(playlist)
-                                                }
-                                                PlaylistListViewCard(
-                                                    modifier = Modifier,
-                                                    title = playlist.title ?: "",
-                                                    updatedDate = formatDateLegacy(
-                                                        playlist.extension.createdForYouExtensionData.lastModifiedAt
-                                                            ?: "",
-                                                        showTime = false
-                                                    ),
-                                                    onClickCard = { onClickPlaylist(playlist) },
-                                                    coverArt = coverArt,
-                                                    onDropdownClick = {
-                                                        onDropdownItemClick(it, playlist)
-                                                    },
-                                                    canUserEdit = isUserSelf && !isCurrentScreenCollab
-                                                )
-                                                Spacer(modifier = Modifier.height(8.dp))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            PlaylistView.GRID -> {
-
-                                LazyVerticalGrid(
-                                    columns = GridCells.Adaptive(150.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalArrangement = Arrangement.Center
-                                ) {
-                                    if (isLoadingFirstPage) {
-                                        items(SHIMMER_ITEM_COUNT, contentType = { "shimmer" }) {
-                                            ShimmerGridItem(shimmerInstance)
-                                        }
-                                    } else {
-                                        items(if (isCurrentScreenCollab) collabPlaylistDataSize else userPlaylistDataSize) { index ->
-                                            val playlist =
-                                                if (isCurrentScreenCollab) getCollabPlaylist(
-                                                    index
-                                                ) else getUserPlaylist(
-                                                    index
-                                                )
-                                            if (playlist != null) {
-                                                val coverArt by produceState<String?>(
-                                                    initialValue = null,
-                                                    key1 = playlist
-                                                ) {
-                                                    value = getPlaylistCoverArt(playlist)
-                                                }
-                                                PlaylistGridViewCard(
-                                                    modifier = Modifier,
-                                                    title = playlist.title ?: "",
-                                                    updatedDate = formatDateLegacy(
-                                                        playlist.extension.createdForYouExtensionData.lastModifiedAt
-                                                            ?: "",
-                                                        showTime = false
-                                                    ),
-                                                    onClickCard = { onClickPlaylist(playlist) },
-                                                    coverArt = coverArt,
-                                                    onDropdownClick = {
-                                                        onDropdownItemClick(it, playlist)
-                                                    },
-                                                    canUserEdit = isUserSelf && !isCurrentScreenCollab
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+            AnimatedContent(currentPlaylistType) { playlistType ->
+                val sectionState = when (playlistType) {
+                    PlaylistType.USER_PLAYLIST -> userPlaylists
+                    PlaylistType.COLLABORATIVE -> collabPlaylists
+                }
+                when (sectionState) {
+                    PlaylistSectionState.Empty -> PlaylistSectionMessage {
+                        PlaylistSectionEmptyState(
+                            modifier = Modifier.fillParentMaxSize(),
+                            playlistType = playlistType,
+                            isUserSelf = isUserSelf
+                        )
                     }
-                } else {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (!isRefreshing) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text(
-                                    text = "No Playlists Found",
-                                    color = ListenBrainzTheme.colorScheme.listenText,
-                                    style = ListenBrainzTheme.textStyles.listenTitle
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                RetryButton {
-                                    onRetry()
-                                }
-                            }
 
-                        }
+                    is PlaylistSectionState.Failed -> PlaylistSectionMessage {
+                        ErrorState(
+                            modifier = Modifier.fillParentMaxSize(),
+                            error = sectionState.error,
+                            onRetry = { onRetry(playlistType) },
+                            title = when (playlistType) {
+                                PlaylistType.USER_PLAYLIST -> "Couldn't load playlists"
+                                PlaylistType.COLLABORATIVE -> "Couldn't load collaborative playlists"
+                            }
+                        )
                     }
+
+                    PlaylistSectionState.Loading,
+                    is PlaylistSectionState.Loaded -> PlaylistItems(
+                        sectionState = sectionState,
+                        playlistView = currentPlaylistView,
+                        contentPadding = contentPadding,
+                        canUserEdit = isUserSelf && playlistType == PlaylistType.USER_PLAYLIST,
+                        shimmer = shimmerInstance,
+                        cachedCoverArt = cachedCoverArt,
+                        getPlaylistCoverArt = getPlaylistCoverArt,
+                        onClickPlaylist = onClickPlaylist,
+                        onRetry = { onRetry(playlistType) },
+                        onDropdownItemClick = onDropdownItemClick
+                    )
                 }
             }
         }
+
         PullRefreshIndicator(
             modifier = Modifier.align(Alignment.TopCenter),
             refreshing = isRefreshing,
@@ -389,28 +325,207 @@ private fun UserPlaylistScreenBase(
             state = pullRefreshState
         )
 
-        FloatingActionButton(
-            onClick = {
-                onCreatePlaylistClick()
-            },
-            backgroundColor = lb_purple_night,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(ListenBrainzTheme.paddings.defaultPadding)
-        ) {
-            Icon(
-                Icons.Default.Add,
-                contentDescription = "Floating action button to create playlist",
-                tint = ListenBrainzTheme.colorScheme.onLbSignature
-            )
+        if (isUserSelf) {
+            FloatingActionButton(
+                onClick = onCreatePlaylistClick,
+                backgroundColor = ListenBrainzTheme.colorScheme.lbSignature,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(ListenBrainzTheme.paddings.defaultPadding)
+            ) {
+                Icon(
+                    Icons.Default.Add,
+                    contentDescription = "Create playlist",
+                    tint = ListenBrainzTheme.colorScheme.onLbSignature
+                )
+            }
         }
-
     }
 }
 
 @Composable
-fun ShimmerListItem(
+private fun PlaylistItems(
+    sectionState: PlaylistSectionState,
+    playlistView: PlaylistView,
+    contentPadding: PaddingValues,
+    canUserEdit: Boolean,
+    shimmer: Shimmer,
+    cachedCoverArt: (UserPlaylist) -> String?,
+    getPlaylistCoverArt: suspend (UserPlaylist) -> String?,
+    onClickPlaylist: (UserPlaylist) -> Unit,
+    onRetry: () -> Unit,
+    onDropdownItemClick: (PlaylistDropdownItems, UserPlaylist) -> Unit,
+) {
+    AnimatedContent(playlistView) { playlistView ->
+        when (playlistView) {
+            PlaylistView.LIST -> {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = contentPadding,
+                    verticalArrangement = Arrangement.spacedBy(ListenBrainzTheme.paddings.lazyListAdjacent)
+                ) {
+                    if (sectionState is PlaylistSectionState.Loaded) {
+                        items(sectionState.itemCount) { index ->
+                            val playlist = sectionState.getPlaylist(index) ?: return@items
+                            PlaylistListViewCard(
+                                modifier = Modifier,
+                                title = playlist.title ?: "",
+                                updatedDate = playlist.updatedDateText(),
+                                onClickCard = { onClickPlaylist(playlist) },
+                                coverArt = rememberPlaylistCoverArt(
+                                    playlist = playlist,
+                                    cachedCoverArt = cachedCoverArt,
+                                    getPlaylistCoverArt = getPlaylistCoverArt
+                                ),
+                                onDropdownClick = {
+                                    onDropdownItemClick(it, playlist)
+                                },
+                                canUserEdit = canUserEdit
+                            )
+                        }
+                        sectionState.appendError?.let { appendError ->
+                            item(contentType = "error") {
+                                LoadMoreErrorState(
+                                    error = appendError,
+                                    onRetry = onRetry
+                                )
+                            }
+                        }
+                    } else {
+                        items(SHIMMER_ITEM_COUNT, contentType = { "shimmer" }) {
+                            ShimmerListItem(shimmer)
+                        }
+                    }
+                }
+            }
+
+            PlaylistView.GRID -> {
+                LazyVerticalGrid(
+                    modifier = Modifier.fillMaxSize(),
+                    columns = GridCells.Adaptive(150.dp),
+                    contentPadding = contentPadding,
+                    horizontalArrangement = Arrangement.spacedBy(ListenBrainzTheme.paddings.smallPadding),
+                    verticalArrangement = Arrangement.spacedBy(ListenBrainzTheme.paddings.smallPadding)
+                ) {
+                    if (sectionState is PlaylistSectionState.Loaded) {
+                        items(sectionState.itemCount) { index ->
+                            val playlist = sectionState.getPlaylist(index) ?: return@items
+                            PlaylistGridViewCard(
+                                modifier = Modifier,
+                                title = playlist.title ?: "",
+                                updatedDate = playlist.updatedDateText(),
+                                onClickCard = { onClickPlaylist(playlist) },
+                                coverArt = rememberPlaylistCoverArt(
+                                    playlist = playlist,
+                                    cachedCoverArt = cachedCoverArt,
+                                    getPlaylistCoverArt = getPlaylistCoverArt
+                                ),
+                                onDropdownClick = {
+                                    onDropdownItemClick(it, playlist)
+                                },
+                                canUserEdit = canUserEdit
+                            )
+                        }
+                        sectionState.appendError?.let { appendError ->
+                            item(
+                                span = { GridItemSpan(maxLineSpan) },
+                                contentType = "error"
+                            ) {
+                                LoadMoreErrorState(
+                                    error = appendError,
+                                    onRetry = onRetry
+                                )
+                            }
+                        }
+                    } else {
+                        items(SHIMMER_ITEM_COUNT, contentType = { "shimmer" }) {
+                            ShimmerGridItem(shimmer)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Cover art is a separate request per playlist, so it loads only for items that get composed.
+@Composable
+private fun rememberPlaylistCoverArt(
+    playlist: UserPlaylist,
+    cachedCoverArt: (UserPlaylist) -> String?,
+    getPlaylistCoverArt: suspend (UserPlaylist) -> String?
+): String? {
+    val coverArt by produceState(
+        initialValue = cachedCoverArt(playlist),
+        key1 = playlist
+    ) {
+        value = getPlaylistCoverArt(playlist)
+    }
+    return coverArt
+}
+
+@Composable
+private fun LoadMoreErrorState(
+    error: ResponseError,
+    onRetry: () -> Unit
+) {
+    ErrorState(
+        error = error,
+        onRetry = onRetry,
+        title = "Couldn't load more playlists"
+    )
+}
+
+private fun UserPlaylist.updatedDateText(): String =
+    formatDateLegacy(
+        extension.createdForYouExtensionData.lastModifiedAt ?: "",
+        showTime = false
+    )
+
+// Scrollable so pull-to-refresh still reaches empty and error messages.
+@Composable
+private fun PlaylistSectionMessage(
+    content: @Composable LazyItemScope.() -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize()
+    ) {
+        item(content = content)
+    }
+}
+
+@Composable
+private fun PlaylistSectionEmptyState(
+    playlistType: PlaylistType,
+    isUserSelf: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    when (playlistType) {
+        PlaylistType.USER_PLAYLIST -> EmptyState(
+            modifier = modifier,
+            title = "No playlists yet",
+            message = if (isUserSelf) {
+                "Playlists you create will show up here. Tap + to create one."
+            } else {
+                "This user hasn't created any public playlists."
+            }
+        )
+
+        PlaylistType.COLLABORATIVE -> EmptyState(
+            modifier = modifier,
+            title = "No collaborative playlists",
+            message = if (isUserSelf) {
+                "Playlists you collaborate on with others will show up here."
+            } else {
+                "Playlists this user collaborates on will show up here."
+            }
+        )
+    }
+}
+
+@Composable
+private fun ShimmerListItem(
     shimmer: Shimmer,
     modifier: Modifier = Modifier
 ) {
@@ -420,78 +535,22 @@ fun ShimmerListItem(
             .height(ListenBrainzTheme.sizes.listenCardHeight)
             .background(
                 Color.Gray.copy(alpha = 0.1f),
-                RoundedCornerShape(6.dp)
-            )
+                ListenBrainzTheme.shapes.listenCardSmall
+            ),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .height(ListenBrainzTheme.sizes.listenCardHeight)
-                .width(60.dp)
+                .size(ListenBrainzTheme.sizes.listenCardHeight)
                 .shimmer(shimmer)
                 .background(
                     Color.Gray.copy(alpha = 0.8f),
-                    RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp)
+                    RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp)
                 )
         )
-        Spacer(modifier = Modifier.padding(6.dp))
+        Spacer(modifier = Modifier.width(ListenBrainzTheme.paddings.coverArtAndTextGap))
         Column(
             modifier = Modifier.fillMaxHeight(),
-            verticalArrangement = Arrangement.Center
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(100.dp)
-                    .height(10.dp)
-                    .shimmer(shimmer)
-                    .background(
-                        Color.Gray.copy(alpha = 0.8f),
-                        RoundedCornerShape(2.dp)
-                    )
-            )
-            Spacer(modifier = Modifier.height(5.dp))
-            Box(
-                modifier = Modifier
-                    .width(80.dp)
-                    .height(8.dp)
-                    .shimmer(shimmer)
-                    .background(
-                        Color.Gray.copy(alpha = 0.8f),
-                        RoundedCornerShape(2.dp)
-                    )
-            )
-        }
-    }
-
-}
-
-@Composable
-fun ShimmerGridItem(
-    shimmer: Shimmer, modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .padding(8.dp)
-            .width(150.dp)
-            .clip(ListenBrainzTheme.shapes.listenCardSmall)
-            .background(
-                Color.Gray.copy(alpha = 0.1f),
-                shape = ListenBrainzTheme.shapes.listenCardSmall,
-            )
-    ) {
-        Box(
-            modifier = Modifier
-                .aspectRatio(1f)
-                .shimmer(shimmer)
-                .background(
-                    Color.Gray.copy(alpha = 0.8f),
-                    RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)
-                )
-        )
-        Spacer(modifier = Modifier.padding(6.dp))
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(8.dp),
             verticalArrangement = Arrangement.Center
         ) {
             Box(
@@ -504,7 +563,7 @@ fun ShimmerGridItem(
                         RoundedCornerShape(2.dp)
                     )
             )
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Box(
                 modifier = Modifier
                     .width(80.dp)
@@ -516,9 +575,68 @@ fun ShimmerGridItem(
                     )
             )
         }
-        Spacer(modifier = Modifier.padding(20.dp))
     }
+}
 
+@Composable
+private fun ShimmerGridItem(
+    shimmer: Shimmer,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(
+                Color.Gray.copy(alpha = 0.1f),
+                shape = ListenBrainzTheme.shapes.listenCardSmall,
+            )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .shimmer(shimmer)
+                .background(
+                    Color.Gray.copy(alpha = 0.8f),
+                    RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)
+                )
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.8f)
+                    .height(12.dp)
+                    .shimmer(shimmer)
+                    .background(
+                        Color.Gray.copy(alpha = 0.8f),
+                        RoundedCornerShape(2.dp)
+                    )
+            )
+            // Matches the height of the card's date and options-button row.
+            Box(
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    .height(48.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(80.dp)
+                        .height(8.dp)
+                        .shimmer(shimmer)
+                        .background(
+                            Color.Gray.copy(alpha = 0.8f),
+                            RoundedCornerShape(2.dp)
+                        )
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -526,22 +644,21 @@ private fun PlaylistScreenTopSection(
     modifier: Modifier,
     playlistType: PlaylistType,
     playlistView: PlaylistView,
-    onUserPlaylistClick: () -> Unit,
-    onCollabPlaylistClick: () -> Unit,
+    onPlaylistTypeChange: (PlaylistType) -> Unit,
     onClickPlaylistViewChange: () -> Unit,
 ) {
-    Row(modifier = modifier) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         ToggleChips(
             modifier = Modifier.weight(1f),
-            currentPageStateProvider = { if (playlistType == PlaylistType.USER_PLAYLIST) 0 else 1 },
+            currentPageStateProvider = { playlistType.ordinal },
             chips = remember {
                 listOf("User Playlist", "Collaborative")
             },
-            onClick = {
-                when (it) {
-                    0 -> onUserPlaylistClick()
-                    1 -> onCollabPlaylistClick()
-                }
+            onClick = { index ->
+                onPlaylistTypeChange(PlaylistType.entries[index])
             },
             icons = remember {
                 listOf(null, Res.drawable.playlist_collab)
@@ -575,44 +692,87 @@ private fun PlaylistScreenTopSection(
     }
 }
 
-
 @OptIn(ExperimentalMaterialApi::class)
-@Preview(showBackground = true)
-@Preview(showBackground = true, uiMode = AndroidUiModes.UI_MODE_NIGHT_YES)
 @Composable
-fun UserPlaylistScreenPreview() {
-    ListenBrainzTheme {
+private fun UserPlaylistScreenPreview(
+    userPlaylists: PlaylistSectionState,
+    currentPlaylistView: PlaylistView = PlaylistView.GRID,
+) {
+    PreviewSurface {
         UserPlaylistScreenBase(
             pullRefreshState = rememberPullRefreshState(
                 refreshing = false,
                 onRefresh = {}
             ),
             isRefreshing = false,
-            isLoadingFirstPage = false,
-            getUserPlaylist = { index ->
-                UserPlaylist(
-                    title = "Playlist $index"
-                )
-            },
-            getCollabPlaylist = { index ->
-                UserPlaylist(
-                    title = "Collab Playlist $index"
-                )
-            },
-            userPlaylistDataSize = 20,
-            collabPlaylistDataSize = 20,
-            isCurrentScreenCollab = true,
-            currentPlaylistView = PlaylistView.GRID,
-            onPlaylistSectionClick = {},
-            getPlaylistCoverArt = { null },
-            onCollabSectionClick = {},
-            onClickPlaylistViewChange = { },
-            onClickPlaylist = { },
-            onRetry = {},
-            onDropdownItemClick = { it, it2 ->
-            },
             isUserSelf = true,
-            onCreatePlaylistClick = { },
+            currentPlaylistType = PlaylistType.USER_PLAYLIST,
+            currentPlaylistView = currentPlaylistView,
+            userPlaylists = userPlaylists,
+            collabPlaylists = PlaylistSectionState.Empty,
+            cachedCoverArt = { null },
+            getPlaylistCoverArt = { null },
+            onPlaylistTypeChange = {},
+            onClickPlaylistViewChange = {},
+            onClickPlaylist = {},
+            onRetry = {},
+            onDropdownItemClick = { _, _ -> },
+            onCreatePlaylistClick = {},
         )
     }
+}
+
+@PreviewLightDark
+@Composable
+private fun UserPlaylistScreenLoadingPreview() {
+    UserPlaylistScreenPreview(
+        userPlaylists = PlaylistSectionState.Loading
+    )
+}
+
+@PreviewLightDark
+@Composable
+private fun UserPlaylistScreenEmptyPreview() {
+    UserPlaylistScreenPreview(
+        userPlaylists = PlaylistSectionState.Empty
+    )
+}
+
+@PreviewLightDark
+@Composable
+private fun UserPlaylistScreenSuccessPreview() {
+    UserPlaylistScreenPreview(
+        userPlaylists = PlaylistSectionState.Loaded(
+            itemCount = 20,
+            getPlaylist = { index ->
+                UserPlaylist(title = "Playlist $index")
+            },
+            appendError = null
+        )
+    )
+}
+
+@PreviewLightDark
+@Composable
+private fun UserPlaylistScreenSuccessListPreview() {
+    UserPlaylistScreenPreview(
+        userPlaylists = PlaylistSectionState.Loaded(
+            itemCount = 20,
+            getPlaylist = { index ->
+                UserPlaylist(title = "Playlist $index")
+            },
+            appendError = null
+        ),
+        currentPlaylistView = PlaylistView.LIST
+    )
+}
+
+@PreviewLightDark
+@Composable
+private fun UserPlaylistScreenFailurePreview() {
+    UserPlaylistScreenPreview(
+        userPlaylists = PlaylistSectionState.Failed(
+            error = ResponseError.NetworkError()
+        )
+    )
 }

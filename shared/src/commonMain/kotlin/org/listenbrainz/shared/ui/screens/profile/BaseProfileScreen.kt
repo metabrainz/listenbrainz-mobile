@@ -28,7 +28,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -49,8 +48,6 @@ import org.listenbrainz.shared.ui.theme.ListenBrainzTheme
 import org.listenbrainz.shared.ui.theme.lb_orange
 import org.listenbrainz.shared.ui.theme.lb_purple
 import org.listenbrainz.shared.ui.theme.new_app_bg_light
-import org.listenbrainz.shared.viewmodel.FeedViewModel
-import org.listenbrainz.shared.viewmodel.ListensViewModel
 import org.listenbrainz.shared.viewmodel.PlaylistDataViewModel
 import org.listenbrainz.shared.viewmodel.SocialViewModel
 import org.listenbrainz.shared.viewmodel.UserViewModel
@@ -62,8 +59,6 @@ fun BaseProfileScreen(
     onScrollToTop: (suspend () -> Unit) -> Unit,
     viewModel: UserViewModel = koinViewModel(),
     goToUserProfile: (String) -> Unit,
-    feedViewModel: FeedViewModel = koinViewModel(),
-    listensViewModel: ListensViewModel = koinViewModel(),
     socialViewModel: SocialViewModel = koinViewModel(),
     playbackViewModel: PlaybackViewModel = koinViewModel(),
     playlistDataViewModel: PlaylistDataViewModel = koinViewModel(),
@@ -71,19 +66,12 @@ fun BaseProfileScreen(
     goToArtistPage: (String) -> Unit,
 ) {
     viewModel.RegisterSnackbars()
-    feedViewModel.RegisterSnackbars()
-    listensViewModel.RegisterSnackbars()
     socialViewModel.RegisterSnackbars()
     playbackViewModel.RegisterSnackbars()
     playlistDataViewModel.RegisterSnackbars()
 
     val uiState by viewModel.uiState.collectAsState()
     val pagerState = rememberPagerState { ProfileScreenTab.entries.size }
-    val currentTab by remember {
-        derivedStateOf {
-            ProfileScreenTab.entries.first { it.index == pagerState.currentPage }
-        }
-    }
 
     val scope = rememberCoroutineScope()
 
@@ -203,17 +191,6 @@ fun BaseProfileScreen(
             }
         }
 
-        LaunchedEffect(currentTab) {
-            when (currentTab) {
-                ProfileScreenTab.LISTENS -> viewModel.getUserListensData()
-                ProfileScreenTab.STATS -> viewModel.getUserStatsData()
-                ProfileScreenTab.TASTE -> viewModel.getUserTasteData()
-                ProfileScreenTab.CREATED_FOR_YOU -> viewModel.getCreatedForYouPlaylists()
-                else -> Unit
-            }
-        }
-
-
         HorizontalPager(
             modifier = Modifier.fillMaxSize(),
             state = pagerState,
@@ -229,7 +206,6 @@ fun BaseProfileScreen(
                         username = username,
                         socialViewModel = socialViewModel,
                         playbackViewModel = playbackViewModel,
-                        viewModel = listensViewModel,
                         goToArtistPage = goToArtistPage,
                         goToUserProfile = goToUserProfile,
                     )
@@ -247,7 +223,6 @@ fun BaseProfileScreen(
                 ProfileScreenTab.TASTE.index ->
                     TasteScreen(
                         playbackViewModel = playbackViewModel,
-                        feedViewModel = feedViewModel,
                         viewModel = viewModel,
                         goToArtistPage = goToArtistPage
                     )
@@ -257,7 +232,7 @@ fun BaseProfileScreen(
                     UserPlaylistScreen(
                         userViewModel = viewModel,
                         playlistViewModel = playlistDataViewModel,
-                        goToPlaylist
+                        goToPlaylist = goToPlaylist
                     )
 
 

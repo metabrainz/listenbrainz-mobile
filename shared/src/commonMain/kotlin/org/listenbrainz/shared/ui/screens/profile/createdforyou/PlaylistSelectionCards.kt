@@ -1,33 +1,26 @@
 package org.listenbrainz.shared.ui.screens.profile.createdforyou
 
-import androidx.compose.ui.tooling.preview.AndroidUiModes.UI_MODE_NIGHT_YES
 import org.jetbrains.compose.resources.DrawableResource
 import org.listenbrainz.shared.resources.playlist_card_bg1
 import org.listenbrainz.shared.resources.playlist_card_bg2
 import org.listenbrainz.shared.resources.playlist_card_bg3
 import org.listenbrainz.shared.resources.Res
 import org.listenbrainz.shared.resources.playlist_save
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -36,7 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import org.jetbrains.compose.resources.painterResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import org.listenbrainz.shared.model.userPlaylist.AdditionalMetadata
 import org.listenbrainz.shared.model.userPlaylist.UserPlaylistExtensionData
@@ -44,7 +37,9 @@ import org.listenbrainz.shared.model.userPlaylist.UserPlaylist
 import org.listenbrainz.shared.model.userPlaylist.Extension
 import org.listenbrainz.shared.ui.theme.ListenBrainzTheme
 import org.listenbrainz.shared.ui.theme.lb_purple
+import org.listenbrainz.shared.util.PreviewSurface
 import org.listenbrainz.shared.util.parseIsoTimestamp
+import org.listenbrainz.shared.util.thenIf
 import kotlin.time.Clock
 
 /**
@@ -64,16 +59,13 @@ fun PlaylistSelectionCardRow(
 ) {
     LazyRow(
         modifier = modifier,
+        contentPadding = PaddingValues(horizontal = ListenBrainzTheme.paddings.horizontal),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-
         itemsIndexed(playlists) { index, playlist ->
-            if (index == 0) {
-                Spacer(modifier = Modifier.width(8.dp))
-            }
             PlaylistTitleCard(
-                modifier = Modifier.size(140.dp),
+                modifier = Modifier.size(PLAYLIST_TITLE_CARD_SIZE),
                 title = remember(playlist) {
                     modifyTitle(playlist)
                 },
@@ -89,23 +81,17 @@ fun PlaylistSelectionCardRow(
                 onSaveClick = { onSaveClick(playlist) },
                 onPlaylistSelect = { onPlaylistSelect(playlist) }
             )
-
-            if (index == playlists.lastIndex) {
-                Spacer(modifier = Modifier.width(8.dp))
-            }
         }
     }
 }
 
+val PLAYLIST_TITLE_CARD_SIZE = 140.dp
 
 /**
  * A card that displays the title of a playlist.
  * [title] is the title of the playlist.
- * [fractionLeft] is the percentage of the task left to be completed.
+ * [fractionLeft] is the fraction of the playlist's lifetime left before it expires.
  * [modifier] is the modifier for the card.
- * [height] is the height of the card.
- * [width] is the width of the card.
- * [sizeIncrementOnSelect] is the increment in size when the card is selected.
  * [alignment] is the alignment of the title.
  * [cardBg] is the background of the card.
  * [isSelected] is the state of the card.
@@ -117,7 +103,6 @@ fun PlaylistTitleCard(
     modifier: Modifier = Modifier,
     title: String,
     fractionLeft: Float = 0.0f,
-    sizeIncrementOnSelect: Int = 10,
     alignment: Alignment = Alignment.TopStart,
     cardBg: DrawableResource = Res.drawable.playlist_card_bg1,
     isSelected: Boolean = false,
@@ -127,12 +112,14 @@ fun PlaylistTitleCard(
     Box(
         modifier = modifier
             .clip(shape = ListenBrainzTheme.shapes.listenCardSmall)
-            .border(
-                width = if (isSelected) 3.dp else 0.dp,
-                color = ListenBrainzTheme.colorScheme.lbSignature,
-                shape = ListenBrainzTheme.shapes.listenCardSmall
-            )
-            .animateContentSize(),
+            .thenIf(isSelected) {
+                // A 0.dp border still draws a hairline, so it's skipped rather than zeroed.
+                border(
+                    width = 3.dp,
+                    color = ListenBrainzTheme.colorScheme.lbSignature,
+                    shape = ListenBrainzTheme.shapes.listenCardSmall
+                )
+            },
         contentAlignment = alignment
     ) {
         Box(
@@ -232,64 +219,42 @@ fun getCardBg(index: Int): DrawableResource{
     }
 }
 
-@Preview(showBackground = true)
+@PreviewLightDark
 @Composable
-fun PlaylistTitleCardPreview() {
-    PlaylistTitleCard(
-        modifier = Modifier.size(140.dp),
-        title = "Last Week's Exploration",
-        fractionLeft = 0.4f,
-        alignment = Alignment.Center,
-        onSaveClick = {},
-        onPlaylistSelect = {}
+private fun PlaylistSelectionCardRowPreview() {
+    val playlist1 = UserPlaylist(
+        title = "Weekly Exploration for hemang-mishra, week of 2025-01-13 Mon",
+        date = "2025-01-13T00:07:44.741098+00:00",
+        extension = Extension(
+            createdForYouExtensionData = UserPlaylistExtensionData(
+                additionalMetadata = AdditionalMetadata(
+                    expiresAt = "2025-01-27T00:07:41.737783"
+                )
+            )
+        )
     )
-}
-
-@Preview(showBackground = true)
-@Composable
-fun ProgressCirclePreview() {
-    ProgressCircle(fractionLeft = 0.3f, size = 40)
-}
-
-@Preview(showBackground = true, uiMode =  UI_MODE_NIGHT_YES)
-@Composable
-fun PlaylistTitleCardRowPreview() {
-    var selectedPlaylist by remember { mutableStateOf<UserPlaylist?>(null) }
-    ListenBrainzTheme {
-        val playlist1 = UserPlaylist(
-            title = "Weekly Exploration for hemang-mishra, week of 2025-01-13 Mon",
-            date = "2025-01-13T00:07:44.741098+00:00",
-            extension = Extension(
-                createdForYouExtensionData = UserPlaylistExtensionData(
-                    additionalMetadata = AdditionalMetadata(
-                        expiresAt = "2025-01-27T00:07:41.737783"
-                    )
+    val playlist2 = UserPlaylist(
+        title = "Weekly Exploration for hemang-mishra, week of 2025-01-06 Mon",
+        date = "2025-01-06T00:14:18.151711+00:00",
+        extension = Extension(
+            createdForYouExtensionData = UserPlaylistExtensionData(
+                additionalMetadata = AdditionalMetadata(
+                    expiresAt = "2025-01-20T00:14:15.895660"
                 )
             )
         )
-        val playlist2 = UserPlaylist(
-            title = "Weekly Exploration for hemang-mishra, week of 2025-01-06 Mon",
-            date = "2025-01-06T00:14:18.151711+00:00",
-            extension = Extension(
-                createdForYouExtensionData = UserPlaylistExtensionData(
-                    additionalMetadata = AdditionalMetadata(
-                        expiresAt = "2025-01-20T00:14:15.895660"
-                    )
-                )
-            )
-        )
+    )
+    PreviewSurface {
         PlaylistSelectionCardRow(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(vertical = 16.dp),
             playlists = listOf(
                 playlist1,
                 playlist2,
                 UserPlaylist(title = "Last Week's Exploration")
             ),
-            selectedPlaylist = selectedPlaylist,
+            selectedPlaylist = playlist1,
             onSaveClick = {},
-            onPlaylistSelect = {
-                selectedPlaylist = it
-            },
+            onPlaylistSelect = {},
         )
     }
 }

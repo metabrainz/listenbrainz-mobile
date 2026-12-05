@@ -1,12 +1,10 @@
 package org.listenbrainz.shared.ui.screens.profile.taste
 
-import org.listenbrainz.shared.viewmodel.PlaybackViewModel
 import androidx.compose.foundation.background
-import org.listenbrainz.shared.resources.Res
-import org.listenbrainz.shared.resources.heart
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -14,9 +12,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.icons.Icons
@@ -24,21 +24,18 @@ import androidx.compose.material.icons.filled.HeartBroken
 import androidx.compose.material.pullrefresh.PullRefreshIndicator
 import androidx.compose.material.pullrefresh.pullRefresh
 import androidx.compose.material.pullrefresh.rememberPullRefreshState
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.MutableState
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.platform.UriHandler
-import org.jetbrains.compose.resources.painterResource
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,41 +43,42 @@ import com.valentinilk.shimmer.Shimmer
 import com.valentinilk.shimmer.ShimmerBounds
 import com.valentinilk.shimmer.rememberShimmer
 import com.valentinilk.shimmer.shimmer
-import kotlinx.coroutines.launch
-import org.listenbrainz.shared.model.MbidMapping
+import org.jetbrains.compose.resources.painterResource
 import org.listenbrainz.shared.model.PinnedRecording
+import org.listenbrainz.shared.model.ResponseError
 import org.listenbrainz.shared.model.TrackMetadata
-import org.listenbrainz.shared.model.feed.FeedListenArtist
 import org.listenbrainz.shared.model.user.AllPinnedRecordings
 import org.listenbrainz.shared.model.user.UserFeedback
 import org.listenbrainz.shared.model.user.UserFeedbackEntry
+import org.listenbrainz.shared.resources.Res
+import org.listenbrainz.shared.resources.heart
 import org.listenbrainz.shared.ui.components.ChipItem
 import org.listenbrainz.shared.ui.components.ListenCardSmallDefault
 import org.listenbrainz.shared.ui.components.SelectionChipBar
-import org.listenbrainz.shared.ui.screens.profile.ProfileUiState
+import org.listenbrainz.shared.ui.components.EmptyState
+import org.listenbrainz.shared.ui.components.ErrorState
 import org.listenbrainz.shared.ui.screens.profile.TasteTabUIState
 import org.listenbrainz.shared.ui.screens.profile.listens.LoadMoreButton
 import org.listenbrainz.shared.ui.screens.profile.listens.headerTextVerticalPadding
 import org.listenbrainz.shared.ui.theme.ListenBrainzTheme
 import org.listenbrainz.shared.util.PreviewSurface
 import org.listenbrainz.shared.util.Utils.getCoverArtUrl
-import org.listenbrainz.shared.viewmodel.FeedViewModel
+import org.listenbrainz.shared.viewmodel.PlaybackViewModel
 import org.listenbrainz.shared.viewmodel.UserViewModel
+
+private const val COLLAPSED_ITEM_COUNT = 5
 
 @Composable
 fun TasteScreen(
     viewModel: UserViewModel,
     playbackViewModel: PlaybackViewModel,
-    feedViewModel: FeedViewModel,
     goToArtistPage: (String) -> Unit,
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.tasteTabUiState.collectAsState()
 
     TasteScreen(
         uiState = uiState,
-        fetchTasteData = {
-            viewModel.getUserTasteData(refresh = it)
-        },
+        onRefresh = viewModel::refreshTasteTab,
         playListen = {
             playbackViewModel.playListen(it)
         },
@@ -91,35 +89,22 @@ fun TasteScreen(
 @OptIn(ExperimentalMaterialApi::class)
 @Composable
 fun TasteScreen(
-    uiState: ProfileUiState,
-    uriHandler: UriHandler = LocalUriHandler.current,
-    fetchTasteData: suspend (Boolean) -> Unit,
+    uiState: TasteTabUIState,
+    onRefresh: () -> Unit,
     playListen: (TrackMetadata) -> Unit,
     goToArtistPage: (String) -> Unit,
 ) {
-    val lovedHatedState: MutableState<LovedHated> = remember { mutableStateOf(LovedHated.Loved) }
+    var lovedHated by rememberSaveable { mutableStateOf(LovedHated.Loved) }
+    var isFeedbackCollapsed by rememberSaveable { mutableStateOf(true) }
+    var arePinsCollapsed by rememberSaveable { mutableStateOf(true) }
 
-    val lovedHatedCollapsibleState: MutableState<Boolean> = remember {
-        mutableStateOf(true)
-    }
-
-    val pinsCollapsibleState: MutableState<Boolean> = remember {
-        mutableStateOf(true)
-    }
-
-    val isLoading = uiState.tasteTabUIState.isLoading
-
-    val scope = rememberCoroutineScope()
-
-    val isRefreshing = isLoading
+    val hasData = uiState.hasContent
+    val isInitialLoading = uiState.isLoading && !hasData
+    val isRefreshing = uiState.isLoading && hasData
 
     val pullRefreshState = rememberPullRefreshState(
         refreshing = isRefreshing,
-        onRefresh = {
-            scope.launch {
-                fetchTasteData(true)
-            }
-        }
+        onRefresh = onRefresh
     )
 
     val shimmerInstance = rememberShimmer(
@@ -129,175 +114,83 @@ fun TasteScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .pullRefresh(pullRefreshState)
+            .pullRefresh(
+                state = pullRefreshState,
+                enabled = !isInitialLoading
+            )
     ) {
-        LazyColumn {
-            item {
-                val lovedHatedChips = listOf(
-                    ChipItem(
-                        id = LovedHated.Loved.name,
-                        label = LovedHated.Loved.name,
-                        icon = painterResource(Res.drawable.heart)
-                    ),
-                    ChipItem(
-                        id = LovedHated.Hated.name,
-                        label = LovedHated.Hated.name,
-                        icon = rememberVectorPainter(Icons.Default.HeartBroken)
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 16.dp)
+        ) {
+            when {
+                isInitialLoading -> {
+                    item(contentType = "chips") {
+                        LovedHatedChipBar(
+                            selected = lovedHated,
+                            onSelect = { lovedHated = it }
+                        )
+                    }
+                    items(COLLAPSED_ITEM_COUNT, contentType = { "shimmer" }) {
+                        ShimmerTasteItem(
+                            shimmer = shimmerInstance,
+                            modifier = Modifier.tasteItemPadding()
+                        )
+                    }
+                    item(contentType = "header") {
+                        PinsHeader()
+                    }
+                    items(COLLAPSED_ITEM_COUNT, contentType = { "shimmer" }) {
+                        ShimmerTasteItem(
+                            shimmer = shimmerInstance,
+                            modifier = Modifier.tasteItemPadding()
+                        )
+                    }
+                }
+
+                uiState.error != null && !hasData -> {
+                    item(contentType = "error") {
+                        ErrorState(
+                            modifier = Modifier.fillParentMaxSize(),
+                            error = uiState.error,
+                            onRetry = onRefresh,
+                            title = "Couldn't load taste"
+                        )
+                    }
+                }
+
+                else -> {
+                    item(contentType = "chips") {
+                        LovedHatedChipBar(
+                            selected = lovedHated,
+                            onSelect = { lovedHated = it }
+                        )
+                    }
+                    feedbackSection(
+                        lovedHated = lovedHated,
+                        feedback = when (lovedHated) {
+                            LovedHated.Loved -> uiState.lovedSongs
+                            LovedHated.Hated -> uiState.hatedSongs
+                        },
+                        error = uiState.error,
+                        isCollapsed = isFeedbackCollapsed,
+                        onToggleCollapsed = { isFeedbackCollapsed = !isFeedbackCollapsed },
+                        onRetry = onRefresh,
+                        playListen = playListen,
+                        goToArtistPage = goToArtistPage
                     )
-                )
-
-                SelectionChipBar(
-                    items = lovedHatedChips,
-                    selectedItemId = when (lovedHatedState.value) {
-                        LovedHated.Loved -> LovedHated.Loved.name
-                        LovedHated.Hated -> LovedHated.Hated.name
-                    },
-                    onItemSelected = { data ->
-                        lovedHatedState.value = when (data.id) {
-                            LovedHated.Loved.name -> LovedHated.Loved
-                            LovedHated.Hated.name -> LovedHated.Hated
-                            else -> LovedHated.Loved
-                        }
+                    item(contentType = "header") {
+                        PinsHeader()
                     }
-                )
-            }
-            if (isRefreshing) {
-                item {
-                    Spacer(modifier = Modifier.height(3.dp))
-                }
-                items(3) {
-                    ShimmerLovedHatedItem(shimmerInstance)
-                    Spacer(modifier = Modifier.height(12.dp))
-                }
-            } else {
-                itemsIndexed(
-                    items = when (lovedHatedState.value) {
-                        LovedHated.Loved -> when (lovedHatedCollapsibleState.value) {
-                            true -> uiState.tasteTabUIState.lovedSongs?.feedback?.take(5)
-                                ?: listOf()
-
-                            false -> uiState.tasteTabUIState.lovedSongs?.feedback ?: listOf()
-                        }
-
-                        LovedHated.Hated -> when (lovedHatedCollapsibleState.value) {
-                            true -> uiState.tasteTabUIState.hatedSongs?.feedback?.take(5)
-                                ?: listOf()
-
-                            false -> uiState.tasteTabUIState.hatedSongs?.feedback ?: listOf()
-                        }
-                    }
-                ) { index, feedback ->
-                    val metadata = feedback.toMetadata()
-                    ListenCardSmallDefault(
-                        modifier = Modifier
-                            .padding(
-                                horizontal = ListenBrainzTheme.paddings.horizontal,
-                                vertical = ListenBrainzTheme.paddings.lazyListAdjacent
-                            ),
-                        metadata = metadata,
-                        coverArtUrl = getCoverArtUrl(
-                            caaReleaseMbid = feedback.trackMetadata?.mbidMapping?.caaReleaseMbid,
-                            caaId = feedback.trackMetadata?.mbidMapping?.caaId
-                        ),
-                        goToArtistPage = goToArtistPage,
-                    ) {
-                        feedback.trackMetadata?.let{
-                            playListen(it)
-                        }
-                    }
-                }
-            }
-            item {
-                if ((uiState.tasteTabUIState.lovedSongs?.count
-                        ?: 0) > 5 || (uiState.tasteTabUIState.hatedSongs?.count ?: 0) > 5
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        LoadMoreButton(
-                            modifier = Modifier.padding(16.dp),
-                            state = lovedHatedCollapsibleState.value
-                        ) {
-                            lovedHatedCollapsibleState.value = !lovedHatedCollapsibleState.value
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(20.dp))
-                }
-            }
-            item {
-                val pinnedRecordings = when (pinsCollapsibleState.value) {
-                    true -> uiState.tasteTabUIState.pins?.pinnedRecordings?.take(5) ?: listOf()
-                    false -> uiState.tasteTabUIState.pins?.pinnedRecordings ?: listOf()
-                }
-
-                Column(
-                    modifier = Modifier
-                        .padding(horizontal = ListenBrainzTheme.paddings.horizontal)
-                        .padding(bottom = 16.dp)
-                ) {
-                    Text(
-                        modifier = Modifier.headerTextVerticalPadding(),
-                        text = "Pins",
-                        fontSize = 22.sp,
+                    pinsSection(
+                        pins = uiState.pins,
+                        error = uiState.error,
+                        isCollapsed = arePinsCollapsed,
+                        onToggleCollapsed = { arePinsCollapsed = !arePinsCollapsed },
+                        onRetry = onRefresh,
+                        playListen = playListen,
+                        goToArtistPage = goToArtistPage
                     )
-
-                    if (isRefreshing) {
-                        Column {
-                            repeat(4) {
-                                ShimmerPinsItem(shimmerInstance)
-                                Spacer(modifier = Modifier.height(10.dp))
-                            }
-                        }
-                    } else {
-                        pinnedRecordings.mapIndexed { index, recording: PinnedRecording ->
-                            val metadata = recording.toMetadata()
-                            ListenCardSmallDefault(
-                                blurbContent = if (!recording.blurbContent.isNullOrBlank()) {
-                                    recording.blurbContent?.let {
-                                        { modifier ->
-                                            Text(
-                                                modifier = modifier,
-                                                text = it
-                                            )
-                                        }
-                                    }
-                                } else { null },
-                                modifier = Modifier
-                                    .padding(
-                                        vertical = ListenBrainzTheme.paddings.lazyListAdjacent
-                                    ),
-                                metadata = metadata,
-                                coverArtUrl = getCoverArtUrl(
-                                    caaReleaseMbid = recording.trackMetadata?.mbidMapping?.caaReleaseMbid,
-                                    caaId = recording.trackMetadata?.mbidMapping?.caaId
-                                ),
-                                goToArtistPage = goToArtistPage,
-                            ) {
-                                recording.trackMetadata?.let{
-                                    playListen(it)
-                                }
-                            }
-
-                        }
-                    }
-                }
-
-            }
-            item {
-                if ((uiState.tasteTabUIState.pins?.count ?: 0) > 5) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        LoadMoreButton(
-                            modifier = Modifier.padding(16.dp),
-                            state = pinsCollapsibleState.value
-                        ) {
-                            pinsCollapsibleState.value = !pinsCollapsibleState.value
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(20.dp))
                 }
             }
         }
@@ -312,99 +205,263 @@ fun TasteScreen(
 }
 
 @Composable
-fun ShimmerLovedHatedItem(shimmer: Shimmer) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 10.dp)
-            .height(ListenBrainzTheme.sizes.listenCardHeight)
-            .background(
-                Color.Gray.copy(alpha = 0.1f),
-                RoundedCornerShape(6.dp)
-            ),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .height(72.dp)
-                .width(60.dp)
-                .shimmer(shimmer)
-                .background(
-                    Color.Gray.copy(alpha = 0.8f),
-                    RoundedCornerShape(
-                        topStart = 6.dp,
-                        bottomStart = 6.dp
-                    )
-                )
-        )
-        Spacer(modifier = Modifier.padding(6.dp))
-        Column(
-            modifier = Modifier.fillMaxHeight(),
-            verticalArrangement = Arrangement.Center
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(100.dp)
-                    .height(10.dp)
-                    .shimmer(shimmer)
-                    .background(
-                        Color.Gray.copy(alpha = 0.8f),
-                        RoundedCornerShape(2.dp)
-                    )
-            )
-            Spacer(modifier = Modifier.height(5.dp))
-            Box(
-                modifier = Modifier
-                    .width(80.dp)
-                    .height(8.dp)
-                    .shimmer(shimmer)
-                    .background(
-                        Color.Gray.copy(alpha = 0.8f),
-                        RoundedCornerShape(2.dp)
-                    )
+private fun Modifier.tasteItemPadding() =
+    padding(
+        horizontal = ListenBrainzTheme.paddings.horizontal,
+        vertical = ListenBrainzTheme.paddings.lazyListAdjacent
+    )
+
+private fun LazyListScope.feedbackSection(
+    lovedHated: LovedHated,
+    feedback: UserFeedback?,
+    error: ResponseError?,
+    isCollapsed: Boolean,
+    onToggleCollapsed: () -> Unit,
+    onRetry: () -> Unit,
+    playListen: (TrackMetadata) -> Unit,
+    goToArtistPage: (String) -> Unit,
+) {
+    val entries = feedback?.feedback.orEmpty()
+
+    when {
+        feedback == null && error != null -> item(contentType = "error") {
+            ErrorState(
+                error = error,
+                onRetry = onRetry,
+                title = when (lovedHated) {
+                    LovedHated.Loved -> "Couldn't load loved tracks"
+                    LovedHated.Hated -> "Couldn't load hated tracks"
+                }
             )
         }
-        Spacer(modifier = Modifier.weight(1f))
-        Box(
-            modifier = Modifier
-                .padding(end = 26.dp)
-                .width(80.dp)
-                .height(10.dp)
-                .shimmer(shimmer)
-                .background(
-                    Color.Gray.copy(alpha = 0.8f),
-                    RoundedCornerShape(2.dp)
+
+        entries.isEmpty() -> item(contentType = "empty") {
+            when (lovedHated) {
+                LovedHated.Loved -> EmptyState(
+                    title = "No loved tracks yet",
+                    message = "Tracks marked as loved will show up here."
                 )
+
+                LovedHated.Hated -> EmptyState(
+                    title = "No hated tracks yet",
+                    message = "Tracks marked as hated will show up here."
+                )
+            }
+        }
+
+        else -> {
+            val visibleEntries = when (isCollapsed) {
+                true -> entries.take(COLLAPSED_ITEM_COUNT)
+                false -> entries
+            }
+            items(visibleEntries, contentType = { "feedback" }) { entry ->
+                FeedbackItem(
+                    entry = entry,
+                    playListen = playListen,
+                    goToArtistPage = goToArtistPage
+                )
+            }
+            if (entries.size > COLLAPSED_ITEM_COUNT) {
+                item(contentType = "loadMore") {
+                    LoadMoreRow(
+                        isCollapsed = isCollapsed,
+                        onClick = onToggleCollapsed
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun LazyListScope.pinsSection(
+    pins: AllPinnedRecordings?,
+    error: ResponseError?,
+    isCollapsed: Boolean,
+    onToggleCollapsed: () -> Unit,
+    onRetry: () -> Unit,
+    playListen: (TrackMetadata) -> Unit,
+    goToArtistPage: (String) -> Unit,
+) {
+    val recordings = pins?.pinnedRecordings.orEmpty()
+
+    when {
+        pins == null && error != null -> item(contentType = "error") {
+            ErrorState(
+                error = error,
+                onRetry = onRetry,
+                title = "Couldn't load pins"
+            )
+        }
+
+        recordings.isEmpty() -> item(contentType = "empty") {
+            EmptyState(
+                title = "No pinned tracks yet",
+                message = "Pinned tracks will show up here."
+            )
+        }
+
+        else -> {
+            val visibleRecordings = when (isCollapsed) {
+                true -> recordings.take(COLLAPSED_ITEM_COUNT)
+                false -> recordings
+            }
+            items(visibleRecordings, contentType = { "pin" }) { recording ->
+                PinItem(
+                    recording = recording,
+                    playListen = playListen,
+                    goToArtistPage = goToArtistPage
+                )
+            }
+            if (recordings.size > COLLAPSED_ITEM_COUNT) {
+                item(contentType = "loadMore") {
+                    LoadMoreRow(
+                        isCollapsed = isCollapsed,
+                        onClick = onToggleCollapsed
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LovedHatedChipBar(
+    selected: LovedHated,
+    onSelect: (LovedHated) -> Unit,
+) {
+    val lovedHatedChips = listOf(
+        ChipItem(
+            id = LovedHated.Loved,
+            label = LovedHated.Loved.name,
+            icon = painterResource(Res.drawable.heart)
+        ),
+        ChipItem(
+            id = LovedHated.Hated,
+            label = LovedHated.Hated.name,
+            icon = rememberVectorPainter(Icons.Default.HeartBroken)
+        )
+    )
+
+    SelectionChipBar(
+        items = lovedHatedChips,
+        selectedItemId = selected,
+        onItemSelected = { onSelect(it.id) }
+    )
+}
+
+@Composable
+private fun PinsHeader() {
+    Text(
+        modifier = Modifier
+            .headerTextVerticalPadding()
+            .padding(horizontal = ListenBrainzTheme.paddings.horizontal),
+        text = "Pins",
+        color = ListenBrainzTheme.colorScheme.text,
+        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 22.sp),
+    )
+}
+
+@Composable
+private fun FeedbackItem(
+    entry: UserFeedbackEntry,
+    playListen: (TrackMetadata) -> Unit,
+    goToArtistPage: (String) -> Unit,
+) {
+    ListenCardSmallDefault(
+        modifier = Modifier.tasteItemPadding(),
+        metadata = entry.toMetadata(),
+        coverArtUrl = getCoverArtUrl(
+            caaReleaseMbid = entry.trackMetadata?.mbidMapping?.caaReleaseMbid,
+            caaId = entry.trackMetadata?.mbidMapping?.caaId
+        ),
+        goToArtistPage = goToArtistPage,
+    ) {
+        entry.trackMetadata?.let {
+            playListen(it)
+        }
+    }
+}
+
+@Composable
+private fun PinItem(
+    recording: PinnedRecording,
+    playListen: (TrackMetadata) -> Unit,
+    goToArtistPage: (String) -> Unit,
+) {
+    val blurb = recording.blurbContent
+
+    ListenCardSmallDefault(
+        modifier = Modifier.tasteItemPadding(),
+        metadata = recording.toMetadata(),
+        coverArtUrl = getCoverArtUrl(
+            caaReleaseMbid = recording.trackMetadata?.mbidMapping?.caaReleaseMbid,
+            caaId = recording.trackMetadata?.mbidMapping?.caaId
+        ),
+        blurbContent = if (blurb.isNullOrBlank()) {
+            null
+        } else {
+            { modifier ->
+                Text(
+                    modifier = modifier,
+                    text = blurb,
+                    style = ListenBrainzTheme.textStyles.feedBlurbContent,
+                    color = ListenBrainzTheme.colorScheme.text
+                )
+            }
+        },
+        goToArtistPage = goToArtistPage,
+    ) {
+        recording.trackMetadata?.let {
+            playListen(it)
+        }
+    }
+}
+
+@Composable
+private fun LoadMoreRow(
+    isCollapsed: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center
+    ) {
+        LoadMoreButton(
+            modifier = Modifier.padding(16.dp),
+            state = isCollapsed,
+            onClick = onClick
         )
     }
 }
 
 @Composable
-fun ShimmerPinsItem(shimmer: Shimmer) {
+private fun ShimmerTasteItem(
+    shimmer: Shimmer,
+    modifier: Modifier = Modifier,
+) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .height(ListenBrainzTheme.sizes.listenCardHeight)
             .background(
                 Color.Gray.copy(alpha = 0.1f),
-                RoundedCornerShape(6.dp)
+                ListenBrainzTheme.shapes.listenCardSmall
             ),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .height(72.dp)
-                .width(60.dp)
+                .size(ListenBrainzTheme.sizes.listenCardHeight)
                 .shimmer(shimmer)
                 .background(
                     Color.Gray.copy(alpha = 0.8f),
                     RoundedCornerShape(
-                        topStart = 6.dp,
-                        bottomStart = 6.dp
+                        topStart = 8.dp,
+                        bottomStart = 8.dp
                     )
                 )
         )
-        Spacer(modifier = Modifier.padding(6.dp))
+        Spacer(modifier = Modifier.width(ListenBrainzTheme.paddings.coverArtAndTextGap))
         Column(
             modifier = Modifier.fillMaxHeight(),
             verticalArrangement = Arrangement.Center
@@ -448,178 +505,50 @@ fun ShimmerPinsItem(shimmer: Shimmer) {
 
 @PreviewLightDark
 @Composable
-private fun TasteScreenPreview() {
-    // Create mock data for loved songs
-    val mockLovedSongs = UserFeedback(
-        count = 10,
-        feedback = listOf(
-            UserFeedbackEntry(
-                created = 1234567890,
-                recordingMBID = "mbid1",
-                score = 1,
-                trackMetadata = TrackMetadata(
-                    additionalInfo = null,
-                    artistName = "The Beatles",
-                    mbidMapping = MbidMapping(
-                        artistMbids = listOf("artist-mbid-1"),
-                        artists = listOf(
-                            FeedListenArtist("The Beatles", "artist-mbid-1", null)
-                        ),
-                        caaId = 123456L,
-                        caaReleaseMbid = "release-mbid-1",
-                        recordingMbid = "recording-mbid-1",
-                        recordingName = "Yesterday",
-                        releaseMbid = "release-mbid-1"
-                    ),
-                    releaseName = "Help!",
-                    trackName = "Yesterday"
-                )
-            ),
-            UserFeedbackEntry(
-                created = 1234567891,
-                recordingMBID = "mbid2",
-                score = 1,
-                trackMetadata = TrackMetadata(
-                    additionalInfo = null,
-                    artistName = "Pink Floyd",
-                    mbidMapping = MbidMapping(
-                        artistMbids = listOf("artist-mbid-2"),
-                        artists = listOf(
-                            FeedListenArtist("Pink Floyd", "artist-mbid-2", null)
-                        ),
-                        caaId = 789012L,
-                        caaReleaseMbid = "release-mbid-2",
-                        recordingMbid = "recording-mbid-2",
-                        recordingName = "Comfortably Numb",
-                        releaseMbid = "release-mbid-2"
-                    ),
-                    releaseName = "The Wall",
-                    trackName = "Comfortably Numb"
-                )
-            ),
-            UserFeedbackEntry(
-                created = 1234567892,
-                recordingMBID = "mbid3",
-                score = 1,
-                trackMetadata = TrackMetadata(
-                    additionalInfo = null,
-                    artistName = "Led Zeppelin",
-                    mbidMapping = MbidMapping(
-                        artistMbids = listOf("artist-mbid-3"),
-                        artists = listOf(
-                            FeedListenArtist("Led Zeppelin", "artist-mbid-3", null)
-                        ),
-                        caaId = 345678L,
-                        caaReleaseMbid = "release-mbid-3",
-                        recordingMbid = "recording-mbid-3",
-                        recordingName = "Stairway to Heaven",
-                        releaseMbid = "release-mbid-3"
-                    ),
-                    releaseName = "Led Zeppelin IV",
-                    trackName = "Stairway to Heaven"
-                )
-            )
-        )
-    )
-
-    // Create mock data for hated songs
-    val mockHatedSongs = UserFeedback(
-        count = 3,
-        feedback = listOf(
-            UserFeedbackEntry(
-                created = 1234567893,
-                recordingMBID = "mbid4",
-                score = -1,
-                trackMetadata = TrackMetadata(
-                    additionalInfo = null,
-                    artistName = "Artist A",
-                    mbidMapping = MbidMapping(
-                        artistMbids = listOf("artist-mbid-4"),
-                        artists = listOf(
-                            FeedListenArtist("Artist A", "artist-mbid-4", null)
-                        ),
-                        caaId = null,
-                        caaReleaseMbid = null,
-                        recordingMbid = "recording-mbid-4",
-                        recordingName = "Annoying Song",
-                        releaseMbid = null
-                    ),
-                    releaseName = "Bad Album",
-                    trackName = "Annoying Song"
-                )
-            )
-        )
-    )
-
-    // Create mock data for pinned recordings
-    val mockPins = AllPinnedRecordings(
-        pinnedRecordings = listOf(
-            PinnedRecording(
-                created = 123456894,
-                rowId = 1,
-                trackMetadata = TrackMetadata(
-                    additionalInfo = null,
-                    artistName = "Queen",
-                    mbidMapping = MbidMapping(
-                        artistMbids = listOf("artist-mbid-5"),
-                        artists = listOf(
-                            FeedListenArtist("Queen", "artist-mbid-5", null)
-                        ),
-                        caaId = 901234L,
-                        caaReleaseMbid = "release-mbid-5",
-                        recordingMbid = "recording-mbid-5",
-                        recordingName = "Bohemian Rhapsody",
-                        releaseMbid = "release-mbid-5"
-                    ),
-                    releaseName = "A Night at the Opera",
-                    trackName = "Bohemian Rhapsody"
-                ),
-                blurbContent = "This is my favorite song of all time!"
-            ),
-            PinnedRecording(
-                created = 1234567895,
-                rowId = 2,
-                trackMetadata = TrackMetadata(
-                    additionalInfo = null,
-                    artistName = "David Bowie",
-                    mbidMapping = MbidMapping(
-                        artistMbids = listOf("artist-mbid-6"),
-                        artists = listOf(
-                            FeedListenArtist("David Bowie", "artist-mbid-6", null)
-                        ),
-                        caaId = 567890L,
-                        caaReleaseMbid = "release-mbid-6",
-                        recordingMbid = "recording-mbid-6",
-                        recordingName = "Space Oddity",
-                        releaseMbid = "release-mbid-6"
-                    ),
-                    releaseName = "Space Oddity",
-                    trackName = "Space Oddity"
-                ),
-                blurbContent = "A timeless classic that never gets old."
-            )
-        ),
-        totalCount = 2,
-        userName = "preview_user",
-        count = 2,
-        offset = 0
-    )
-
-    // Create the UI state with mock data
-    val mockProfileUiState = ProfileUiState(
-        isSelf = true,
-        tasteTabUIState = TasteTabUIState(
-            isLoading = false,
-            lovedSongs = mockLovedSongs,
-            hatedSongs = mockHatedSongs,
-            pins = mockPins
-        )
-    )
-
+private fun TasteScreenLoadingPreview() {
     PreviewSurface {
         TasteScreen(
-            uiState = mockProfileUiState,
-            fetchTasteData = {},
+            uiState = TasteScreenMockData.loadingState,
+            onRefresh = {},
+            playListen = {},
+            goToArtistPage = {}
+        )
+    }
+}
+
+@PreviewLightDark
+@Composable
+private fun TasteScreenEmptyPreview() {
+    PreviewSurface {
+        TasteScreen(
+            uiState = TasteScreenMockData.emptyState,
+            onRefresh = {},
+            playListen = {},
+            goToArtistPage = {}
+        )
+    }
+}
+
+@PreviewLightDark
+@Composable
+private fun TasteScreenSuccessPreview() {
+    PreviewSurface {
+        TasteScreen(
+            uiState = TasteScreenMockData.successState,
+            onRefresh = {},
+            playListen = {},
+            goToArtistPage = {}
+        )
+    }
+}
+
+@PreviewLightDark
+@Composable
+private fun TasteScreenFailurePreview() {
+    PreviewSurface {
+        TasteScreen(
+            uiState = TasteScreenMockData.failureState,
+            onRefresh = {},
             playListen = {},
             goToArtistPage = {}
         )

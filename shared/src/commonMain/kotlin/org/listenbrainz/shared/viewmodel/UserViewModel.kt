@@ -8,21 +8,32 @@ import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import org.listenbrainz.shared.model.playlist.PlaylistData
 import org.listenbrainz.shared.model.Listen
 import org.listenbrainz.shared.model.userPlaylist.UserPlaylist
 import org.listenbrainz.shared.repository.listens.ListensRepository
@@ -31,17 +42,20 @@ import org.listenbrainz.shared.repository.AppPreferences
 import org.listenbrainz.shared.repository.social.SocialRepository
 import org.listenbrainz.shared.repository.user.UserRepository
 import org.listenbrainz.shared.ui.screens.profile.CreatedForTabUIState
+import org.listenbrainz.shared.ui.screens.profile.CreatedForYouPlaylistDetails
 import org.listenbrainz.shared.ui.screens.profile.ListensTabUiState
-import org.listenbrainz.shared.ui.screens.profile.PlaylistTabUIState
+import org.listenbrainz.shared.ui.screens.profile.ProfileTabUiState
 import org.listenbrainz.shared.ui.screens.profile.ProfileUiState
 import org.listenbrainz.shared.ui.screens.profile.StatsTabUIState
 import org.listenbrainz.shared.ui.screens.profile.TasteTabUIState
 import org.listenbrainz.shared.ui.screens.profile.listens.UserListensPagingSource
 import org.listenbrainz.shared.ui.screens.profile.playlists.CollabPlaylistPagingSource
 import org.listenbrainz.shared.ui.screens.profile.playlists.UserPlaylistPagingSource
+import org.listenbrainz.shared.ui.screens.profile.stats.CategoryState
 import org.listenbrainz.shared.ui.screens.profile.stats.DataScope
 import org.listenbrainz.shared.ui.screens.profile.stats.StatsRange
 import org.listenbrainz.shared.model.user.Artist
+import org.listenbrainz.shared.model.user.UserListeningActivity
 import org.listenbrainz.shared.util.Resource
 
 class UserViewModel(
@@ -61,9 +75,9 @@ class UserViewModel(
             SharingStarted.Eagerly,
             null
         )
-    private val currentUser = MutableStateFlow<String?>(null)
-    private val isLoggedInUser = currentUser
-        .map { it == appPreferences.username.get() }
+    private val userSession = MutableStateFlow<ProfileUserSession?>(null)
+    private val isLoggedInUser = userSession
+        .map { it?.username == appPreferences.username.get() }
 
 
     //Semaphore to limit the number of concurrent cover art fetches
@@ -73,47 +87,61 @@ class UserViewModel(
     private val coverArtCache = mutableMapOf<UserPlaylist, String?>()
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    private val recentListensPager: Flow<PagingData<Listen>> = currentUser
-        .flatMapLatest { username ->
-            if (username != null) {
+    private val recentListensPager: Flow<PagingData<Listen>> = userSession
+        .flatMapLatest { session ->
+            if (session != null) {
                 Pager(
-                    PagingConfig(
+                    config = PagingConfig(
                         pageSize = 30,
                         enablePlaceholders = true
                     ),
                     initialKey = null,
                 ) {
-                    createNewUserListensPagingSource()
-                }
-                    .flow
-                    .cachedIn(viewModelScope)
+                    createNewUserListensPagingSource(session.username)
+                }.flow
             } else {
                 emptyFlow()
             }
         }
-
-    private val userPlaylistPager: Flow<PagingData<UserPlaylist>> = Pager(
-        PagingConfig(
-            pageSize = PlaylistDataRepository.USER_PLAYLISTS_FETCH_COUNT,
-            enablePlaceholders = true
-        ),
-        initialKey = null,
-    ) {
-        createNewUserPlaylistPagingSource()
-    }
-        .flow
+        // Cached outside flatMapLatest otherwise every new collector builds a fresh pager
         .cachedIn(viewModelScope)
 
-    private val collabPlaylistPager: Flow<PagingData<UserPlaylist>> = Pager(
-        PagingConfig(
-            pageSize = PlaylistDataRepository.COLLAB_PLAYLISTS_FETCH_COUNT,
-            enablePlaceholders = true
-        ),
-        initialKey = null,
-    ) {
-        createNewCollabPlaylistPagingSource()
-    }
-        .flow
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val userPlaylists: Flow<PagingData<UserPlaylist>> = userSession
+        .flatMapLatest { session ->
+            if (session != null) {
+                Pager(
+                    config = PagingConfig(
+                        pageSize = PlaylistDataRepository.USER_PLAYLISTS_FETCH_COUNT,
+                        enablePlaceholders = true
+                    ),
+                    initialKey = null,
+                ) {
+                    createNewUserPlaylistPagingSource(session.username)
+                }.flow
+            } else {
+                emptyFlow()
+            }
+        }
+        .cachedIn(viewModelScope)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val collabPlaylists: Flow<PagingData<UserPlaylist>> = userSession
+        .flatMapLatest { session ->
+            if (session != null) {
+                Pager(
+                    config = PagingConfig(
+                        pageSize = PlaylistDataRepository.COLLAB_PLAYLISTS_FETCH_COUNT,
+                        enablePlaceholders = true
+                    ),
+                    initialKey = null,
+                ) {
+                    createNewCollabPlaylistPagingSource(session.username)
+                }.flow
+            } else {
+                emptyFlow()
+            }
+        }
         .cachedIn(viewModelScope)
     val loginStatusFlow: StateFlow<Int?> =
         appPreferences
@@ -133,49 +161,42 @@ class UserViewModel(
         MutableStateFlow(TasteTabUIState())
     private val createdForFlow: MutableStateFlow<CreatedForTabUIState> =
         MutableStateFlow(CreatedForTabUIState())
-    private val playlistFlow: MutableStateFlow<PlaylistTabUIState> = MutableStateFlow(
-        PlaylistTabUIState(
-            isLoading = false,
-            userPlaylists = userPlaylistPager,
-            collabPlaylists = collabPlaylistPager
-        )
-    )
 
-    private fun createNewUserListensPagingSource() =
+    private fun createNewUserListensPagingSource(username: String) =
         UserListensPagingSource(
-            usernameProvider = { currentUser.value },
-            onError = { error -> emitError(error) },
+            usernameProvider = { username },
             ioDispatcher = ioDispatcher,
             listensRepository = listensRepository,
         )
 
-    private fun createNewUserPlaylistPagingSource() = UserPlaylistPagingSource(
-        usernameProvider = { currentUser.value },
-        onError = { error -> emitError(error) },
+    private fun createNewUserPlaylistPagingSource(username: String) = UserPlaylistPagingSource(
+        usernameProvider = { username },
         ioDispatcher = ioDispatcher,
         playlistRepository = playlistDataRepository
     )
 
-    private fun createNewCollabPlaylistPagingSource() = CollabPlaylistPagingSource(
-        usernameProvider = { currentUser.value },
-        onError = { error -> emitError(error) },
+    private fun createNewCollabPlaylistPagingSource(username: String) = CollabPlaylistPagingSource(
+        usernameProvider = { username },
         ioDispatcher = ioDispatcher,
         playlistDataRepository = playlistDataRepository
     )
+
+    fun cachedCoverArt(userPlaylist: UserPlaylist): String? = coverArtCache[userPlaylist]
 
     suspend fun fetchCoverArt(userPlaylist: UserPlaylist): String? {
         if (coverArtCache.containsKey(userPlaylist)) {
             return coverArtCache[userPlaylist]
         }
-        return coverArtSemaphore.withPermit {
+        val coverArt = coverArtSemaphore.withPermit {
             withContext(ioDispatcher) {
                 userPlaylist.getPlaylistMBID()?.let {
-                    val result = playlistDataRepository.getPlaylistCoverArt(it)
-                    coverArtCache[userPlaylist] = result.data
-                    result.data
+                    playlistDataRepository.getPlaylistCoverArt(it).data
                 }
             }
         }
+        // Written after leaving ioDispatcher so concurrent fetches never mutate the map in parallel.
+        coverArtCache[userPlaylist] = coverArt
+        return coverArt
     }
 
     private suspend fun getSimilarArtists(username: String?): List<Artist> {
@@ -232,39 +253,64 @@ class UserViewModel(
     }
 
     fun updateUser(username: String) {
-        currentUser.value = username
+        if (userSession.value?.username == username) return
+
+        userSession.value?.scope?.cancel()
+        // Reset before publishing the new session so its loads never see the previous user's state.
+        listenStateFlow.value = ListensTabUiState(recentListens = recentListensPager)
+        statsStateFlow.value = StatsTabUIState()
+        tasteStateFlow.value = TasteTabUIState()
+        createdForFlow.value = CreatedForTabUIState()
+        userSession.value = ProfileUserSession(
+            username = username,
+            scope = CoroutineScope(
+                viewModelScope.coroutineContext + SupervisorJob(viewModelScope.coroutineContext.job)
+            )
+        )
     }
 
-    suspend fun getUserListensData(
-        inputUsername: String? = currentUser.value,
-        refresh: Boolean = false
-    ) {
-        if (!refresh && !listenStateFlow.value.isLoading)
-            return
-
-        listenStateFlow.value = listenStateFlow.value.copy(
-            isLoading = true
+    fun refreshListensTab() {
+        launchTabFetch(
+            tabState = listenStateFlow,
+            fetch = ::fetchListensTab
         )
+    }
 
-        val username = inputUsername ?: appPreferences.username.get()
-        val listenCount = userRepository.fetchUserListenCount(username).data?.payload?.count
+    private suspend fun fetchListensTab(username: String) {
+        val hadContent = listenStateFlow.value.hasContent
+        listenStateFlow.update {
+            it.copy(
+                isLoading = true,
+                error = null
+            )
+        }
+
+        val listenCountResult = userRepository.fetchUserListenCount(username)
+        if (listenCountResult.status == Resource.Status.FAILED) {
+            val tabError = reportLoadFailure(
+                error = listenCountResult.error,
+                hasDataOnScreen = hadContent
+            )
+            listenStateFlow.update {
+                it.copy(
+                    isLoading = false,
+                    error = tabError
+                )
+            }
+            return
+        }
+        val listenCount = listenCountResult.data?.payload?.count
         val followers = socialRepository.getFollowers(username).data?.followers
         val currentUserFollowing =
             socialRepository.getFollowing(appPreferences.username.get()).data?.following
-        val followersState: MutableList<Pair<String, Boolean>> = mutableListOf()
-        val followingState: MutableList<Pair<String, Boolean>> = mutableListOf()
         val followersCount = followers?.size
         val following = socialRepository.getFollowing(username).data?.following
         val currentUserFollowingSet = currentUserFollowing?.toSet() ?: emptySet()
-        viewModelScope.launch {
-            followers?.forEach { user ->
-                val isFollowing = currentUserFollowingSet.contains(user)
-                followersState.add(Pair(user, isFollowing))
-            }
-            following?.forEach { user ->
-                val isFollowing = currentUserFollowingSet.contains(user)
-                followingState.add(Pair(user, isFollowing))
-            }
+        val followersState = followers.orEmpty().map { user ->
+            user to currentUserFollowingSet.contains(user)
+        }
+        val followingState = following.orEmpty().map { user ->
+            user to currentUserFollowingSet.contains(user)
         }
         val followingCount = following?.size
         val similarUsers = socialRepository.getSimilarUsers(username).data?.payload
@@ -279,6 +325,7 @@ class UserViewModel(
         val isFollowing = currentUserFollowingSet.contains(username)
         val listensTabState = ListensTabUiState(
             isLoading = false,
+            error = null,
             listenCount = listenCount,
             followersCount = followersCount,
             followers = followersState,
@@ -294,312 +341,323 @@ class UserViewModel(
         listenStateFlow.emit(listensTabState)
     }
 
-    suspend fun getUserStatsData(inputUsername: String? = currentUser.value) {
-        if (!statsStateFlow.value.isLoading)
-            return
-
-        val userThisWeekListeningActivity = userRepository.getUserListeningActivity(
-            inputUsername,
-            StatsRange.THIS_WEEK.apiIdenfier
-        ).data?.payload?.listeningActivity ?: listOf()
-
-        val userListeningActivityMap = mapOf(
-            Pair(DataScope.USER, StatsRange.THIS_WEEK) to userThisWeekListeningActivity,
-        )
-
-        val statsTabState = StatsTabUIState(
-            isLoading = false,
-            userListeningActivity = userListeningActivityMap,
-        )
-
-        statsStateFlow.emit(statsTabState)
-    }
-
-    suspend fun getListeningActivity(
-        inputUsername: String? = currentUser.value,
-        range: StatsRange,
-        scope: DataScope,
-        refresh: Boolean = false
-    ) {
-        val key = Pair(scope, range)
-
-        if (!refresh && statsStateFlow.value.userListeningActivity.containsKey(key)) {
-            return
-        }
-
-        statsStateFlow.value = statsStateFlow.value.copy(
-            isLoading = true
-        )
-
-        val listeningActivity = if (scope == DataScope.USER) {
-            userRepository.getUserListeningActivity(
-                inputUsername,
-                range.apiIdenfier
-            ).data?.payload?.listeningActivity ?: listOf()
-        } else {
-            userRepository.getGlobalListeningActivity(
-                range.apiIdenfier
-            ).data?.payload?.listeningActivity ?: listOf()
-        }
-
-        val updatedMap = statsStateFlow.value.userListeningActivity.toMutableMap()
-        updatedMap[key] = listeningActivity
-
-        statsStateFlow.value = statsStateFlow.value.copy(
-            userListeningActivity = updatedMap,
-            isLoading = false
-        )
-    }
-
-    suspend fun getUserTopArtists(
-        inputUsername: String? = currentUser.value,
-        refresh: Boolean = false
-    ) {
-        if (!refresh && statsStateFlow.value.topArtists != null) {
-            return
-        }
-
-        statsStateFlow.value = statsStateFlow.value.copy(
-            isLoading = true
-        )
-
-        val userTopArtistsThisWeek = userRepository.getTopArtists(
-            inputUsername,
-            rangeString = StatsRange.THIS_WEEK.apiIdenfier
-        ).data
-        val userTopArtistsThisMonth = userRepository.getTopArtists(
-            inputUsername,
-            rangeString = StatsRange.THIS_MONTH.apiIdenfier
-        ).data
-        val userTopArtistsThisYear = userRepository.getTopArtists(
-            inputUsername,
-            rangeString = StatsRange.THIS_YEAR.apiIdenfier
-        ).data
-        val userTopArtistsLastWeek = userRepository.getTopArtists(
-            inputUsername,
-            rangeString = StatsRange.LAST_WEEK.apiIdenfier
-        ).data
-        val userTopArtistsLastMonth = userRepository.getTopArtists(
-            inputUsername,
-            rangeString = StatsRange.LAST_MONTH.apiIdenfier
-        ).data
-        val userTopArtistsLastYear = userRepository.getTopArtists(
-            inputUsername,
-            rangeString = StatsRange.LAST_YEAR.apiIdenfier
-        ).data
-        val userTopArtistsAllTime = userRepository.getTopArtists(
-            inputUsername,
-            rangeString = StatsRange.ALL_TIME.apiIdenfier
-        ).data
-
-        val topArtists = mapOf(
-            StatsRange.THIS_WEEK to userTopArtistsThisWeek,
-            StatsRange.THIS_MONTH to userTopArtistsThisMonth,
-            StatsRange.THIS_YEAR to userTopArtistsThisYear,
-            StatsRange.LAST_WEEK to userTopArtistsLastWeek,
-            StatsRange.LAST_MONTH to userTopArtistsLastMonth,
-            StatsRange.LAST_YEAR to userTopArtistsLastYear,
-            StatsRange.ALL_TIME to userTopArtistsAllTime
-        )
-
-        statsStateFlow.value = statsStateFlow.value.copy(
-            topArtists = topArtists,
-            isLoading = false
-        )
-    }
-
-    suspend fun getUserTopAlbums(
-        inputUsername: String? = currentUser.value,
-        refresh: Boolean = false
-    ) {
-        if (!refresh && statsStateFlow.value.topAlbums != null) {
-            return
-        }
-
-        statsStateFlow.value = statsStateFlow.value.copy(
-            isLoading = true
-        )
-
-        val userTopAlbumsThisWeek = userRepository.getTopAlbums(
-            inputUsername,
-            rangeString = StatsRange.THIS_WEEK.apiIdenfier
-        ).data
-        val userTopAlbumsThisMonth = userRepository.getTopAlbums(
-            inputUsername,
-            rangeString = StatsRange.THIS_MONTH.apiIdenfier
-        ).data
-        val userTopAlbumsThisYear = userRepository.getTopAlbums(
-            inputUsername,
-            rangeString = StatsRange.THIS_YEAR.apiIdenfier
-        ).data
-        val userTopAlbumsLastWeek = userRepository.getTopAlbums(
-            inputUsername,
-            rangeString = StatsRange.LAST_WEEK.apiIdenfier
-        ).data
-        val userTopAlbumsLastMonth = userRepository.getTopAlbums(
-            inputUsername,
-            rangeString = StatsRange.LAST_MONTH.apiIdenfier
-        ).data
-        val userTopAlbumsLastYear = userRepository.getTopAlbums(
-            inputUsername,
-            rangeString = StatsRange.LAST_YEAR.apiIdenfier
-        ).data
-        val userTopAlbumsAllTime = userRepository.getTopAlbums(
-            inputUsername,
-            rangeString = StatsRange.ALL_TIME.apiIdenfier
-        ).data
-
-        val topAlbums = mapOf(
-            StatsRange.THIS_WEEK to userTopAlbumsThisWeek,
-            StatsRange.THIS_MONTH to userTopAlbumsThisMonth,
-            StatsRange.THIS_YEAR to userTopAlbumsThisYear,
-            StatsRange.LAST_WEEK to userTopAlbumsLastWeek,
-            StatsRange.LAST_MONTH to userTopAlbumsLastMonth,
-            StatsRange.LAST_YEAR to userTopAlbumsLastYear,
-            StatsRange.ALL_TIME to userTopAlbumsAllTime
-        )
-
-        statsStateFlow.value = statsStateFlow.value.copy(
-            topAlbums = topAlbums,
-            isLoading = false
-        )
-    }
-
-    suspend fun getUserTopSongs(
-        inputUsername: String? = currentUser.value,
-        refresh: Boolean = false
-    ) {
-        if (!refresh && statsStateFlow.value.topSongs != null) {
-            return
-        }
-
-        statsStateFlow.value = statsStateFlow.value.copy(
-            isLoading = true
-        )
-
-        val userTopSongsThisWeek = userRepository.getTopSongs(
-            inputUsername,
-            rangeString = StatsRange.THIS_WEEK.apiIdenfier
-        ).data
-        val userTopSongsThisMonth = userRepository.getTopSongs(
-            inputUsername,
-            rangeString = StatsRange.THIS_MONTH.apiIdenfier
-        ).data
-        val userTopSongsThisYear = userRepository.getTopSongs(
-            inputUsername,
-            rangeString = StatsRange.THIS_YEAR.apiIdenfier
-        ).data
-        val userTopSongsLastWeek = userRepository.getTopSongs(
-            inputUsername,
-            rangeString = StatsRange.LAST_WEEK.apiIdenfier
-        ).data
-        val userTopSongsLastMonth = userRepository.getTopSongs(
-            inputUsername,
-            rangeString = StatsRange.LAST_MONTH.apiIdenfier
-        ).data
-        val userTopSongsLastYear = userRepository.getTopSongs(
-            inputUsername,
-            rangeString = StatsRange.LAST_YEAR.apiIdenfier
-        ).data
-        val userTopSongsAllTime = userRepository.getTopSongs(
-            inputUsername,
-            rangeString = StatsRange.ALL_TIME.apiIdenfier
-        ).data
-
-        val topSongs = mapOf(
-            StatsRange.THIS_WEEK to userTopSongsThisWeek,
-            StatsRange.THIS_MONTH to userTopSongsThisMonth,
-            StatsRange.THIS_YEAR to userTopSongsThisYear,
-            StatsRange.LAST_WEEK to userTopSongsLastWeek,
-            StatsRange.LAST_MONTH to userTopSongsLastMonth,
-            StatsRange.LAST_YEAR to userTopSongsLastYear,
-            StatsRange.ALL_TIME to userTopSongsAllTime
-        )
-
-        statsStateFlow.value = statsStateFlow.value.copy(
-            topSongs = topSongs,
-            isLoading = false
-        )
-    }
-
-    suspend fun getUserTasteData(
-        inputUsername: String? = currentUser.value,
-        refresh: Boolean = false
-    ) {
-        if (!refresh && !tasteStateFlow.value.isLoading)
-            return
-
-        tasteStateFlow.value = tasteStateFlow.value.copy(
-            isLoading = true
-        )
-
-        val lovedSongs = userRepository.getUserFeedback(inputUsername, 1).data
-        val hatedSongs = userRepository.getUserFeedback(inputUsername, -1).data
-        val userPins = userRepository.fetchUserPins(inputUsername).data
-        val tastesTabState = TasteTabUIState(
-            isLoading = false,
-            lovedSongs = lovedSongs,
-            hatedSongs = hatedSongs,
-            pins = userPins,
-        )
-        tasteStateFlow.emit(tastesTabState)
-    }
-
-    //This function gets the createdForYou playlists and fetches the playlist data for each playlist
-    suspend fun getCreatedForYouPlaylists(
-        inputUsername: String? = currentUser.value,
-        refresh: Boolean = false
-    ) {
-        if (!refresh && !createdForFlow.value.isLoading)
-            return
-
-        createdForFlow.value = createdForFlow.value.copy(isLoading = true)
-        val createdForYouPlaylists = userRepository.getCreatedForYouPlaylists(inputUsername).data
-        //Map to store the playlist data for each playlist
-        val createdForYouPlaylistData = mutableMapOf<String, PlaylistData>()
-        //Fetch the playlist data for each playlist
-        createdForYouPlaylists?.playlists?.forEach { data ->
-            val playlistMbid = data.getPlaylistMBID()
-            if (playlistMbid != null) {
-                val playlistData = playlistDataRepository.fetchPlaylist(playlistMbid)
-                if (playlistData.status == Resource.Status.FAILED) {
-                    emitError(playlistData.error)
-                }
-                playlistData.data?.let { data->
-                    createdForYouPlaylistData[playlistMbid] = data.playlist
-                }
+    fun refreshStatsTab() {
+        launchTabFetch(statsStateFlow) { username ->
+            if (statsStateFlow.value.isLoaded) {
+                refreshSelectedStats(username)
+            } else {
+                fetchStatsTab(username)
             }
-
         }
-        val createdForTabState = CreatedForTabUIState(
-            isLoading = false,
-            createdForYouPlaylists = createdForYouPlaylists?.playlists,
-            createdForYouPlaylistData = createdForYouPlaylistData
-        )
-
-        createdForFlow.emit(createdForTabState)
     }
 
-    fun retryFetchAPlaylist(playlistMbid: String?) {
-        viewModelScope.launch(ioDispatcher) {
-            createdForFlow.value = createdForFlow.value.copy(
-                isLoading = true
+    fun selectStatsRange(range: StatsRange) {
+        statsStateFlow.update { it.copy(selectedRange = range) }
+        loadMissingStats()
+    }
+
+    fun selectStatsDataScope(dataScope: DataScope) {
+        statsStateFlow.update { it.copy(selectedDataScope = dataScope) }
+        loadMissingStats()
+    }
+
+    fun selectStatsCategory(category: CategoryState) {
+        statsStateFlow.update { it.copy(selectedCategory = category) }
+        loadMissingStats()
+    }
+
+    fun loadMissingStats() {
+        val session = userSession.value ?: return
+        session.scope.launch {
+            fetchMissingSelectedStats(session.username)
+        }
+    }
+
+    private suspend fun fetchStatsTab(username: String) {
+        statsStateFlow.update {
+            it.copy(
+                isLoading = true,
+                error = null
             )
-            val playlistData = playlistDataRepository.fetchPlaylist(playlistMbid)
-            if (playlistData.status == Resource.Status.FAILED) {
-                emitError(playlistData.error)
-            }
-            if (playlistMbid != null && playlistData.data != null) {
-                val currentData = createdForFlow.value.createdForYouPlaylistData?.toMutableMap()
-                playlistData.data?.let { data ->
-                    currentData?.set(playlistMbid, data.playlist)
-                }
-                createdForFlow.emit(
-                    createdForFlow.value.copy(
-                        isLoading = false, createdForYouPlaylistData = currentData
-                    )
+        }
+        val results = fetchMissingSelectedStats(username)
+        val failures = results.filter { it.isFailed }
+        // Partial failures stay on their sections so whatever did load is still shown.
+        val tabError = if (results.isNotEmpty() && failures.size == results.size) {
+            failures.first().error
+        } else {
+            null
+        }
+        statsStateFlow.update {
+            it.copy(
+                isLoading = false,
+                error = tabError
+            )
+        }
+    }
+
+    private suspend fun fetchMissingSelectedStats(
+        username: String
+    ): List<Resource<*>> = coroutineScope {
+        val state = statsStateFlow.value
+        val fetches = buildList<Deferred<Resource<*>>> {
+            if (state.selectedListeningActivity.needsFetch()) {
+                add(
+                    async {
+                        fetchListeningActivity(
+                            username = username,
+                            dataScope = state.selectedDataScope,
+                            range = state.selectedRange
+                        )
+                    }
                 )
             }
+            if (state.selectedTopItems.needsFetch()) {
+                add(
+                    async {
+                        fetchTopItems(
+                            username = username,
+                            category = state.selectedCategory,
+                            range = state.selectedRange
+                        )
+                    }
+                )
+            }
+        }
+        fetches.awaitAll()
+    }
+
+    private suspend fun refreshSelectedStats(username: String) = coroutineScope {
+        statsStateFlow.update { it.retainingSelectedStats() }
+        val state = statsStateFlow.value
+        launch {
+            fetchListeningActivity(
+                username = username,
+                dataScope = state.selectedDataScope,
+                range = state.selectedRange
+            )
+        }
+        launch {
+            fetchTopItems(
+                username = username,
+                category = state.selectedCategory,
+                range = state.selectedRange
+            )
+        }
+    }
+
+    private fun Resource<*>?.needsFetch(): Boolean = this == null || isFailed
+
+    private suspend fun fetchListeningActivity(
+        username: String,
+        dataScope: DataScope,
+        range: StatsRange,
+    ): Resource<UserListeningActivity?> = fetchStatsSection(
+        key = dataScope to range,
+        section = { it.listeningActivity },
+        withSection = { copy(listeningActivity = it) },
+    ) {
+        when (dataScope) {
+            DataScope.USER -> userRepository.getUserListeningActivity(
+                username = username,
+                rangeString = range.apiIdenfier
+            )
+
+            DataScope.GLOBAL -> userRepository.getGlobalListeningActivity(
+                rangeString = range.apiIdenfier
+            )
+        }
+    }
+
+    private suspend fun fetchTopItems(
+        username: String,
+        category: CategoryState,
+        range: StatsRange,
+    ): Resource<*> = when (category) {
+        CategoryState.ARTISTS -> fetchStatsSection(
+            key = range,
+            section = { it.topArtists },
+            withSection = { copy(topArtists = it) },
+        ) {
+            userRepository.getTopArtists(
+                username = username,
+                rangeString = range.apiIdenfier
+            )
+        }
+
+        CategoryState.ALBUMS -> fetchStatsSection(
+            key = range,
+            section = { it.topAlbums },
+            withSection = { copy(topAlbums = it) },
+        ) {
+            userRepository.getTopAlbums(
+                username = username,
+                rangeString = range.apiIdenfier
+            )
+        }
+
+        CategoryState.SONGS -> fetchStatsSection(
+            key = range,
+            section = { it.topSongs },
+            withSection = { copy(topSongs = it) },
+        ) {
+            userRepository.getTopSongs(
+                username = username,
+                rangeString = range.apiIdenfier
+            )
+        }
+    }
+
+    private suspend fun <K, T> fetchStatsSection(
+        key: K,
+        section: (StatsTabUIState) -> Map<K, Resource<T>>,
+        withSection: StatsTabUIState.(Map<K, Resource<T>>) -> StatsTabUIState,
+        fetch: suspend () -> Resource<T>,
+    ): Resource<T> {
+        val previousData = section(statsStateFlow.value)[key]?.data
+        statsStateFlow.update { state ->
+            state.withSection(section(state) + (key to Resource.loading(previousData)))
+        }
+        val result = fetch()
+        if (result.isFailed && previousData != null) {
+            emitError(result.error)
+        }
+        val stored = Resource(
+            status = result.status,
+            data = result.data ?: previousData,
+            error = result.error
+        )
+        statsStateFlow.update { state ->
+            state.withSection(section(state) + (key to stored))
+        }
+        return result
+    }
+
+    fun refreshTasteTab() {
+        launchTabFetch(
+            tabState = tasteStateFlow,
+            fetch = ::fetchTasteTab
+        )
+    }
+
+    private suspend fun fetchTasteTab(username: String) {
+        val previous = tasteStateFlow.value
+        // The error stays until the result arrives so sections that failed don't read as empty meanwhile.
+        tasteStateFlow.value = previous.copy(isLoading = true)
+
+        val lovedSongs = userRepository.getUserFeedback(username, 1)
+        val hatedSongs = userRepository.getUserFeedback(username, -1)
+        val userPins = userRepository.fetchUserPins(username)
+        val failure = listOf(lovedSongs, hatedSongs, userPins)
+            .firstOrNull { it.status == Resource.Status.FAILED }
+            ?.error
+        val loaded = TasteTabUIState(
+            isLoading = false,
+            lovedSongs = lovedSongs.data ?: previous.lovedSongs,
+            hatedSongs = hatedSongs.data ?: previous.hatedSongs,
+            pins = userPins.data ?: previous.pins,
+        )
+        val isEverySectionShown = loaded.lovedSongs != null &&
+            loaded.hatedSongs != null &&
+            loaded.pins != null
+        val tabError = reportLoadFailure(
+            error = failure,
+            hasDataOnScreen = isEverySectionShown
+        )
+        tasteStateFlow.value = loaded.copy(error = tabError)
+    }
+
+    fun refreshCreatedForYouTab() {
+        launchTabFetch(
+            tabState = createdForFlow,
+            fetch = ::fetchCreatedForYouTab
+        )
+    }
+
+    private suspend fun fetchCreatedForYouTab(username: String) {
+        val hadContent = createdForFlow.value.hasContent
+        createdForFlow.update {
+            it.copy(
+                isLoading = true,
+                error = null
+            )
+        }
+        val createdForYouResult = userRepository.getCreatedForYouPlaylists(username)
+        if (createdForYouResult.status == Resource.Status.FAILED) {
+            val tabError = reportLoadFailure(
+                error = createdForYouResult.error,
+                hasDataOnScreen = hadContent
+            )
+            createdForFlow.update {
+                it.copy(
+                    isLoading = false,
+                    error = tabError
+                )
+            }
+            return
+        }
+        val playlists = createdForYouResult.data?.playlists.orEmpty()
+        val playlistMbids = playlists.mapNotNull { it.getPlaylistMBID() }
+        val playlistDetails = coroutineScope {
+            playlistMbids
+                .map { playlistMbid ->
+                    async { playlistMbid to fetchCreatedForYouPlaylistDetails(playlistMbid) }
+                }
+                .awaitAll()
+                .toMap()
+        }
+
+        val previouslySelectedMbid = createdForFlow.value.selectedPlaylistMbid
+        val selectedPlaylistMbid = if (previouslySelectedMbid in playlistMbids) {
+            previouslySelectedMbid
+        } else {
+            playlistMbids.firstOrNull()
+        }
+
+        createdForFlow.value = CreatedForTabUIState(
+            isLoading = false,
+            createdForYouPlaylists = playlists,
+            playlistDetails = playlistDetails,
+            selectedPlaylistMbid = selectedPlaylistMbid
+        )
+    }
+
+    fun selectCreatedForYouPlaylist(playlistMbid: String) {
+        createdForFlow.update { it.copy(selectedPlaylistMbid = playlistMbid) }
+    }
+
+    fun reloadCreatedForYouPlaylist(playlistMbid: String) {
+        val session = userSession.value ?: return
+        session.scope.launch {
+            setCreatedForYouPlaylistDetails(
+                playlistMbid = playlistMbid,
+                details = CreatedForYouPlaylistDetails.Loading
+            )
+            setCreatedForYouPlaylistDetails(
+                playlistMbid = playlistMbid,
+                details = fetchCreatedForYouPlaylistDetails(playlistMbid)
+            )
+        }
+    }
+
+    private suspend fun fetchCreatedForYouPlaylistDetails(
+        playlistMbid: String
+    ): CreatedForYouPlaylistDetails {
+        val result = playlistDataRepository.fetchPlaylist(playlistMbid)
+        val playlist = result.data?.playlist
+        return if (result.status == Resource.Status.SUCCESS && playlist != null) {
+            CreatedForYouPlaylistDetails.Loaded(playlist)
+        } else {
+            CreatedForYouPlaylistDetails.Failed(result.error)
+        }
+    }
+
+    private fun setCreatedForYouPlaylistDetails(
+        playlistMbid: String,
+        details: CreatedForYouPlaylistDetails
+    ) {
+        createdForFlow.update { state ->
+            state.copy(playlistDetails = state.playlistDetails + (playlistMbid to details))
         }
     }
 
@@ -608,7 +666,7 @@ class UserViewModel(
         playlistMbid: String?,
         onCompletion: (String) -> Unit
     ) {
-        viewModelScope.launch(ioDispatcher) {
+        viewModelScope.launch {
             val result = playlistDataRepository.copyPlaylist(playlistMbid)
             if (result.status == Resource.Status.SUCCESS) {
                 //Show a snackbar with the playlist id
@@ -623,7 +681,7 @@ class UserViewModel(
         playlistMbid: String?,
         onCompletion: (String) -> Unit
     ) {
-        viewModelScope.launch(ioDispatcher) {
+        viewModelScope.launch {
             val result = playlistDataRepository.deletePlaylist(playlistMbid)
             if (result.status == Resource.Status.SUCCESS) {
                 onCompletion("Playlist deleted successfully")
@@ -635,31 +693,94 @@ class UserViewModel(
 
     override val uiState: StateFlow<ProfileUiState> = createUiStateFlow()
 
+    val listensTabUiState: StateFlow<ListensTabUiState> =
+        listenStateFlow.loadedOnCollection(::fetchListensTab)
+
+    val statsTabUiState: StateFlow<StatsTabUIState> =
+        statsStateFlow.loadedOnCollection(::fetchStatsTab)
+
+    val tasteTabUiState: StateFlow<TasteTabUIState> =
+        tasteStateFlow.loadedOnCollection(::fetchTasteTab)
+
+    val createdForYouTabUiState: StateFlow<CreatedForTabUIState> =
+        createdForFlow.loadedOnCollection(::fetchCreatedForYouTab)
 
     override fun createUiStateFlow(): StateFlow<ProfileUiState> {
         return combine(
             loggedInUser,
             isLoggedInUser,
-            listenStateFlow,
-            statsStateFlow,
-            tasteStateFlow,
-            createdForFlow,
-            playlistFlow
-        ) { data ->
-            var index = 0
+        ) { loggedInUser, isSelf ->
             ProfileUiState(
-                loggedInUser = data[index++] as String?,
-                isSelf = data[index++] as Boolean,
-                listensTabUiState = data[index++] as ListensTabUiState,
-                statsTabUIState = data[index++] as StatsTabUIState,
-                tasteTabUIState = data[index++] as TasteTabUIState,
-                createdForTabUIState = data[index++] as CreatedForTabUIState,
-                playlistTabUIState = data[index] as PlaylistTabUIState
+                loggedInUser = loggedInUser,
+                isSelf = isSelf,
             )
         }.stateIn(
             viewModelScope,
             started = SharingStarted.Eagerly,
             ProfileUiState()
         )
+    }
+
+    // A snackbar instead of the error state keeps data already on screen visible.
+    private fun reportLoadFailure(
+        error: ResponseError?,
+        hasDataOnScreen: Boolean
+    ): ResponseError? {
+        if (error == null || !hasDataOnScreen) return error
+
+        emitError(error)
+        return null
+    }
+
+    private fun launchTabFetch(
+        tabState: MutableStateFlow<out ProfileTabUiState>,
+        fetch: suspend (username: String) -> Unit
+    ) {
+        val session = userSession.value ?: return
+        session.launchLoad(key = tabState) {
+            fetch(session.username)
+        }
+    }
+
+    // Tabs load only once someone collects them, so off-screen pager pages don't fetch eagerly.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun <T : ProfileTabUiState> MutableStateFlow<T>.loadedOnCollection(
+        fetch: suspend (username: String) -> Unit
+    ): StateFlow<T> {
+        val tabState = this
+        return userSession
+            .filterNotNull()
+            .flatMapLatest { session ->
+                tabState.onStart {
+                    if (!tabState.value.isLoaded) {
+                        session.launchLoad(key = tabState) {
+                            fetch(session.username)
+                        }
+                    }
+                }
+            }
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(5_000),
+                tabState.value
+            )
+    }
+}
+
+// Loads run in the session's scope, so switching profile user cancels whatever the previous one started.
+private class ProfileUserSession(
+    val username: String,
+    val scope: CoroutineScope,
+) {
+    private val runningLoads = mutableMapOf<Any, Job>()
+
+    // Skips while the same key's load still runs, so a refresh during the first load doesn't duplicate it.
+    fun launchLoad(
+        key: Any,
+        load: suspend () -> Unit
+    ) {
+        if (runningLoads[key]?.isActive == true) return
+
+        runningLoads[key] = scope.launch { load() }
     }
 }

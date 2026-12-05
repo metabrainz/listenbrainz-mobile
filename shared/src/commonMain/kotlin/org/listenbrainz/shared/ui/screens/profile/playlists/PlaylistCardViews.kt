@@ -1,6 +1,5 @@
 package org.listenbrainz.shared.ui.screens.profile.playlists
 
-import androidx.compose.ui.tooling.preview.AndroidUiModes.UI_MODE_NIGHT_YES
 import org.jetbrains.compose.resources.DrawableResource
 import org.listenbrainz.shared.resources.playlist_card_bg1
 import org.listenbrainz.shared.resources.Res
@@ -26,16 +25,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import org.jetbrains.compose.resources.painterResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.listenbrainz.shared.repository.playlists.PlaylistDataRepository
 import org.listenbrainz.shared.ui.components.CoverArtComposable
 import org.listenbrainz.shared.ui.components.ListenCardSmall
 import org.listenbrainz.shared.ui.theme.ListenBrainzTheme
+import org.listenbrainz.shared.util.PreviewSurface
 
 /**
  * Composable for Playlist Grid View Card
@@ -65,10 +64,10 @@ fun PlaylistGridViewCard(
     Card(
         onClick = onClickCard,
         shape = ListenBrainzTheme.shapes.listenCardSmall,
-        modifier = modifier
-            .padding(8.dp)
-            .width(150.dp)
-            .clip(ListenBrainzTheme.shapes.listenCardSmall),
+        modifier = modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = ListenBrainzTheme.colorScheme.level1
+        ),
         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
     ) {
         Box(
@@ -111,6 +110,7 @@ fun PlaylistGridViewCard(
                         }) {
                             Icon(
                                 painter = painterResource(Res.drawable.ic_options),
+                                tint = ListenBrainzTheme.colorScheme.hint,
                                 contentDescription = "Options button"
                             )
                         }
@@ -211,13 +211,14 @@ fun PlaylistListViewCard(
 }
 
 
-@Preview(showBackground = true)
-@Preview(showBackground = true, uiMode = UI_MODE_NIGHT_YES)
+@PreviewLightDark
 @Composable
-fun PlaylistGridViewCardPreview() {
-    ListenBrainzTheme {
+private fun PlaylistGridViewCardPreview() {
+    PreviewSurface {
         PlaylistGridViewCard(
-            modifier = Modifier,
+            modifier = Modifier
+                .padding(ListenBrainzTheme.paddings.horizontal)
+                .width(170.dp),
             coverArt = null,
             title = "Copy of weekly exploration of hemang-mishra",
             updatedDate = "Feb 9",
@@ -229,13 +230,12 @@ fun PlaylistGridViewCardPreview() {
 }
 
 
-@Preview(showBackground = true)
-@Preview(showBackground = true, uiMode = UI_MODE_NIGHT_YES)
+@PreviewLightDark
 @Composable
-fun PlaylistListViewCardPreview() {
-    ListenBrainzTheme {
+private fun PlaylistListViewCardPreview() {
+    PreviewSurface {
         PlaylistListViewCard(
-            modifier = Modifier,
+            modifier = Modifier.padding(ListenBrainzTheme.paddings.horizontal),
             coverArt = null,
             title = "Copy of weekly exploration of hemang-mishra",
             updatedDate = "Feb 9",
