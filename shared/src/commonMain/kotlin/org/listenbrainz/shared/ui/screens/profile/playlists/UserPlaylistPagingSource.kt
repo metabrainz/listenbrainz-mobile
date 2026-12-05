@@ -8,19 +8,16 @@ import org.listenbrainz.shared.model.ResponseError
 import org.listenbrainz.shared.model.userPlaylist.UserPlaylist
 import org.listenbrainz.shared.repository.playlists.PlaylistDataRepository
 import org.listenbrainz.shared.util.Resource
+import org.listenbrainz.shared.util.PagingLoadException
 
 class UserPlaylistPagingSource(
     private val usernameProvider: suspend () -> String?,
-    private val onError: (error: ResponseError?) -> Unit,
+    private val onError: (error: ResponseError?) -> Unit = {},
     private val playlistRepository: PlaylistDataRepository,
     private val ioDispatcher: CoroutineDispatcher
 ) : PagingSource<Int, UserPlaylist>() {
-    override fun getRefreshKey(state: PagingState<Int, UserPlaylist>): Int? {
-        return state.anchorPosition?.let { anchorPosition ->
-            state.closestPageToPosition(anchorPosition)?.prevKey?.plus(1)
-                ?: state.closestPageToPosition(anchorPosition)?.nextKey?.minus(1)
-        }
-    }
+    // Pages never load backwards (prevKey is always null), so a refresh must restart from the top.
+    override fun getRefreshKey(state: PagingState<Int, UserPlaylist>): Int? = null
 
     override suspend fun load(params: LoadParams<Int>): LoadResult<Int, UserPlaylist> {
         val username = usernameProvider()
@@ -29,13 +26,14 @@ class UserPlaylistPagingSource(
                 actualResponse = "Some error occurred! Username not found"
             )
             onError(error)
-            return LoadResult.Error(Exception(error.toast))
+            return LoadResult.Error(PagingLoadException(error))
         }
 
+        val offset = params.key ?: 0
         val result = withContext(ioDispatcher) {
             playlistRepository.getUserPlaylists(
                 username = username,
-                offset = params.key ?: 0,
+                offset = offset,
                 count = params.loadSize
             )
         }
@@ -43,7 +41,11 @@ class UserPlaylistPagingSource(
         return when (result.status) {
             Resource.Status.SUCCESS -> {
                 val data = (result.data?.playlists ?: emptyList()).map { it.playlist }
-                val nextKey = if (data.isEmpty()) null else params.key?.plus(params.loadSize)
+                val nextKey = if (data.isEmpty()) {
+                    null
+                } else {
+                    offset + data.size
+                }
                 LoadResult.Page(
                     data = data,
                     prevKey = null,
@@ -53,9 +55,8 @@ class UserPlaylistPagingSource(
 
             else -> {
                 onError(result.error)
-                LoadResult.Error(Exception(result.error?.toast))
+                LoadResult.Error(PagingLoadException(result.error))
             }
         }
     }
-
 }
