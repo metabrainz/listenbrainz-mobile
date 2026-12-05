@@ -671,7 +671,7 @@ private fun ProfileActionsRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (isSelf) {
-            AddListensButton()
+            // Add listens button here in future
         } else {
             FollowButton(
                 isFollowedState = isFollowing,
@@ -1052,22 +1052,6 @@ private fun FollowCard(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun AddListensButton(modifier: Modifier = Modifier) {
-    ButtonLB(
-        modifier = modifier,
-        onClick = { /*TODO*/ }
-    ) {
-        Icon(
-            imageVector = Icons.Default.Add,
-            contentDescription = null,
-            modifier = Modifier.size(20.dp)
-        )
-        Spacer(5.dp)
-        Text(text = "Add Listens")
     }
 }
 
