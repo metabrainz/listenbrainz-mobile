@@ -3,8 +3,6 @@
 package org.listenbrainz.shared.ui.screens.onboarding.listeningApps
 
 import android.content.res.Configuration
-import android.graphics.Bitmap
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -33,7 +31,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -284,13 +281,11 @@ private fun SelectedAppIcon(
             .size(56.dp)
             .clickable { onRemove() }
     ) {
-        Image(
-            bitmap = app.icon.asImageBitmap(),
+        AppIcon(
+            packageName = app.packageName,
+            size = 56.dp,
             contentDescription = app.appName,
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(RoundedCornerShape(8.dp))
-
+            modifier = Modifier.clip(RoundedCornerShape(8.dp))
         )
 
         Box(
@@ -376,12 +371,11 @@ private fun AppListItem(
 
         Spacer(modifier = Modifier.width(12.dp))
 
-        Image(
-            bitmap = app.icon.asImageBitmap(),
+        AppIcon(
+            packageName = app.packageName,
+            size = 40.dp,
             contentDescription = app.appName,
-            modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(8.dp))
+            modifier = Modifier.clip(RoundedCornerShape(8.dp))
         )
 
         Spacer(modifier = Modifier.width(12.dp))
@@ -461,52 +455,40 @@ private fun AllInstalledAppsBottomSheetPreview() {
 private fun getSampleApps(): List<AppInfo> {
     return listOf(
         AppInfo(
-            "YouTube",
-            "com.google.android.youtube",
-            createSampleBitmap(),
-            false,
-            false
+            appName = "YouTube",
+            packageName = "com.google.android.youtube",
+            isWhitelisted = false,
+            isListening = false
         ),
         AppInfo(
-            "Spotify",
-            "com.spotify.music",
-            createSampleBitmap(),
-            false,
-            true
-        ),
-       AppInfo(
-            "YouTube Music",
-            "com.google.android.apps.youtube.music",
-            createSampleBitmap(),
-            false,
-            false
+            appName = "Spotify",
+            packageName = "com.spotify.music",
+            isWhitelisted = false,
+            isListening = true
         ),
         AppInfo(
-            "Amazon Music",
-            "com.amazon.mp3",
-            createSampleBitmap(),
-            false,
-            true
+            appName = "YouTube Music",
+            packageName = "com.google.android.apps.youtube.music",
+            isWhitelisted = false,
+            isListening = false
         ),
         AppInfo(
-            "ListenBrainz",
-            "org.metabrainz.android",
-            createSampleBitmap(),
-            false,
-            true
+            appName = "Amazon Music",
+            packageName = "com.amazon.mp3",
+            isWhitelisted = false,
+            isListening = true
         ),
         AppInfo(
-            "Audiomack",
-            "com.audiomack",
-            createSampleBitmap(),
-            false,
-            false
+            appName = "ListenBrainz",
+            packageName = "org.metabrainz.android",
+            isWhitelisted = false,
+            isListening = true
+        ),
+        AppInfo(
+            appName = "Audiomack",
+            packageName = "com.audiomack",
+            isWhitelisted = false,
+            isListening = false
         )
     )
-}
-
-private fun createSampleBitmap(): Bitmap {
-    return Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888).apply {
-        eraseColor(android.graphics.Color.BLUE)
-    }
 }

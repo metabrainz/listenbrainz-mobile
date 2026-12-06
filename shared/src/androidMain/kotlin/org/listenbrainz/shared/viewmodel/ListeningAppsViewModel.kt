@@ -1,10 +1,6 @@
 package org.listenbrainz.shared.viewmodel
 
 import android.content.Context
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.drawable.BitmapDrawable
-import androidx.core.graphics.createBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.Flow
@@ -138,32 +134,10 @@ class ListeningAppsViewModel(
             try {
                 val appInfo = pm.getApplicationInfo(packageName, 0)
                 val appLabel = pm.getApplicationLabel(appInfo)
-
-                val iconBitmap = try {
-                    val appDrawable = pm.getApplicationIcon(appInfo)
-                    when (appDrawable) {
-                        is BitmapDrawable -> appDrawable.bitmap
-                        else -> {
-                            val width = appDrawable.intrinsicWidth.takeIf { it > 0 } ?: 48
-                            val height = appDrawable.intrinsicHeight.takeIf { it > 0 } ?: 48
-                            val bitmap = createBitmap(width, height)
-                            val canvas = Canvas(bitmap)
-                            appDrawable.setBounds(0, 0, canvas.width, canvas.height)
-                            appDrawable.draw(canvas)
-                            bitmap
-                        }
-                    }
-                } catch (e: Exception) {
-                    logger.w("Couldn't get icon for $packageName " + e.toString())
-                    createBitmap(48, 48).apply {
-                        eraseColor(Color.GRAY)
-                    }
-                }
                 fetchedApps.add(
                     AppInfo(
                         appName = appLabel.toString(),
                         packageName = packageName,
-                        icon = iconBitmap,
                         isWhitelisted = false,
                         isListening = isListening
                     )
