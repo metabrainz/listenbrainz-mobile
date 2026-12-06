@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import org.listenbrainz.shared.util.Constants
 import kotlinx.coroutines.launch
 import org.listenbrainz.shared.repository.AppPreferences
 import org.listenbrainz.shared.repository.remoteplayer.RemotePlaybackHandler
@@ -36,12 +37,12 @@ class DashBoardViewModel(
     /** Null until the stored values have loaded. */
     val onboardingState: StateFlow<OnboardingState?> = combine(
         appPreferences.onboardingCompleted.getFlow(),
-        appPreferences.lbAccessToken.getFlow(),
+        appPreferences.getLoginStatusFlow(),
         permissionManager.statuses
-    ) { isOnboardingCompleted, accessToken, statuses ->
+    ) { isOnboardingCompleted, loginStatus, statuses ->
         OnboardingState(
             isOnboardingCompleted = isOnboardingCompleted,
-            isUserLoggedIn = accessToken.isNotEmpty(),
+            isUserLoggedIn = loginStatus == Constants.Strings.STATUS_LOGGED_IN,
             isPermissionMissing = statuses
                 .missing(permissionManager.permissionsFor(PermissionScope.ONBOARDING))
                 .isNotEmpty()

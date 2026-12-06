@@ -84,20 +84,37 @@ class LoginViewModel(
                     listensRepository.validateToken(token)
                 }
                 val validation = result.data
+                val username = validation?.username
 
-                if (result.isSuccess && validation != null && validation.valid) {
-                    appPreferences.username.set(validation.username ?: "")
-                    appPreferences.lbAccessToken.set(token)
-                    loginUiState.update {
-                        it.copy(loginState = LoginState.Success("Login successful"))
+                when {
+                    result.isFailed -> {
+                        val errorMessage = result.error?.actualResponse?.takeIf { it.isNotBlank() && it != "null" }
+                            ?: result.error?.genericToast
+                            ?: "Login failed. Please try again."
+                        logger.e("Token validation request failed: $errorMessage", tag = TAG)
+                        setError(errorMessage)
                     }
-                    onLoginFinished()
-                } else {
-                    val errorMessage = validation?.message?.takeIf { it.isNotBlank() }
-                        ?: result.error?.actualResponse?.takeIf { it.isNotBlank() && it != "null" }
-                        ?: "Invalid token. Please check and try again."
-                    logger.e("Token validation failed: ${errorMessage}", tag = TAG)
-                    setError(errorMessage)
+
+                    validation == null || !validation.valid -> {
+                        val errorMessage = validation?.message?.takeIf { it.isNotBlank() }
+                            ?: "Invalid token. Please check and try again."
+                        logger.e("Token validation failed: $errorMessage", tag = TAG)
+                        setError(errorMessage)
+                    }
+
+                    username.isNullOrEmpty() -> {
+                        logger.e("Token validation returned no username", tag = TAG)
+                        setError("Couldn't find the account for this token. Please try again.")
+                    }
+
+                    else -> {
+                        appPreferences.username.set(username)
+                        appPreferences.lbAccessToken.set(token)
+                        loginUiState.update {
+                            it.copy(loginState = LoginState.Success("Login successful"))
+                        }
+                        onLoginFinished()
+                    }
                 }
             } catch (e: Exception) {
                 setError("Login failed: ${e.message}")

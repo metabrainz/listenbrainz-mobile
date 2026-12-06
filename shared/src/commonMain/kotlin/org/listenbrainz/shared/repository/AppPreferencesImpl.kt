@@ -8,8 +8,10 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -248,15 +250,19 @@ class AppPreferencesImpl(private val context: PlatformContext) : AppPreferences 
     /* Login Preferences */
 
     override fun getLoginStatusFlow(): Flow<Int> =
-        lbAccessToken.getFlow().map { token ->
-            if (token.isNotEmpty())
+        combine(
+            lbAccessToken.getFlow(),
+            username.getFlow()
+        ) { token, username ->
+            if (token.isNotEmpty() && username.isNotEmpty()) {
                 STATUS_LOGGED_IN
-            else
+            } else {
                 STATUS_LOGGED_OUT
+            }
         }.distinctUntilChanged()
 
     override suspend fun isUserLoggedIn(): Boolean =
-        lbAccessToken.get().isNotEmpty()
+        getLoginStatusFlow().first() == STATUS_LOGGED_IN
 
     override val lbAccessToken: DataStorePreference<String>
         get() = object : DataStorePreference<String> {
