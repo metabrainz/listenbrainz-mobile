@@ -21,7 +21,6 @@ import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.pullrefresh.PullRefreshIndicator
 import androidx.compose.material.pullrefresh.pullRefresh
 import androidx.compose.material.pullrefresh.rememberPullRefreshState
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -186,12 +185,11 @@ fun StatsScreen(
                             shimmer = shimmerInstance
                         )
                     }
-                    items(TOP_ITEMS_COLLAPSED_COUNT, contentType = { "shimmer" }) {
-                        when (uiState.selectedCategory) {
-                            CategoryState.ARTISTS -> ShimmerTopArtistItem(shimmerInstance)
-                            CategoryState.ALBUMS,
-                            CategoryState.SONGS -> ShimmerTopAlbumsAndSongsItem(shimmerInstance)
-                        }
+                    item {
+                        ShimmerTopItems(
+                            category = uiState.selectedCategory,
+                            shimmer = shimmerInstance
+                        )
                     }
                 }
 
@@ -232,6 +230,7 @@ fun StatsScreen(
                         ListeningActivitySection(
                             listeningActivity = uiState.selectedListeningActivity,
                             range = uiState.selectedRange,
+                            shimmer = shimmerInstance,
                             onRetry = onRetrySection
                         )
                     }
@@ -253,6 +252,7 @@ fun StatsScreen(
                     item {
                         TopItemsSection(
                             uiState = uiState,
+                            shimmer = shimmerInstance,
                             isCollapsed = isTopItemsCollapsed,
                             onToggleCollapse = { isTopItemsCollapsed = !isTopItemsCollapsed },
                             onRetry = onRetrySection,
@@ -311,11 +311,11 @@ private fun <T> StatsSection(
     resource: Resource<T>?,
     errorTitle: String,
     onRetry: () -> Unit,
-    loadingModifier: Modifier = Modifier,
+    loading: @Composable () -> Unit,
     content: @Composable (data: T?) -> Unit,
 ) {
     when {
-        resource == null -> StatsSectionLoading(loadingModifier)
+        resource == null -> loading()
 
         resource.data != null -> content(resource.data)
 
@@ -325,24 +325,9 @@ private fun <T> StatsSection(
             title = errorTitle
         )
 
-        resource.isLoading -> StatsSectionLoading(loadingModifier)
+        resource.isLoading -> loading()
 
         else -> content(null)
-    }
-}
-
-@Composable
-private fun StatsSectionLoading(modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier.fillMaxWidth(),
-        contentAlignment = Alignment.Center
-    ) {
-        CircularProgressIndicator(
-            modifier = Modifier
-                .padding(vertical = 48.dp)
-                .size(24.dp),
-            color = ListenBrainzTheme.colorScheme.lbSignature
-        )
     }
 }
 
@@ -350,13 +335,14 @@ private fun StatsSectionLoading(modifier: Modifier = Modifier) {
 private fun ListeningActivitySection(
     listeningActivity: Resource<UserListeningActivity?>?,
     range: StatsRange,
+    shimmer: Shimmer,
     onRetry: () -> Unit,
 ) {
     StatsSection(
         resource = listeningActivity,
         errorTitle = "Couldn't load listening activity",
         onRetry = onRetry,
-        loadingModifier = Modifier.height(ChartHeight)
+        loading = { ShimmerChart(shimmer) }
     ) { data ->
         val activity = data?.payload?.listeningActivity.orEmpty()
         if (activity.isEmpty()) {
@@ -469,6 +455,7 @@ private fun chartSplitIndex(range: StatsRange): Int = when (range) {
 @Composable
 private fun TopItemsSection(
     uiState: StatsTabUIState,
+    shimmer: Shimmer,
     isCollapsed: Boolean,
     onToggleCollapse: () -> Unit,
     onRetry: () -> Unit,
@@ -480,11 +467,19 @@ private fun TopItemsSection(
         horizontal = ListenBrainzTheme.paddings.horizontal
     )
 
+    val loading = @Composable {
+        ShimmerTopItems(
+            category = uiState.selectedCategory,
+            shimmer = shimmer
+        )
+    }
+
     when (uiState.selectedCategory) {
         CategoryState.ARTISTS -> StatsSection(
             resource = uiState.topArtists[uiState.selectedRange],
             errorTitle = "Couldn't load top artists",
-            onRetry = onRetry
+            onRetry = onRetry,
+            loading = loading
         ) { topArtists ->
             TopItemsList(
                 items = topArtists?.payload?.artists.orEmpty(),
@@ -505,7 +500,8 @@ private fun TopItemsSection(
         CategoryState.ALBUMS -> StatsSection(
             resource = uiState.topAlbums[uiState.selectedRange],
             errorTitle = "Couldn't load top albums",
-            onRetry = onRetry
+            onRetry = onRetry,
+            loading = loading
         ) { topAlbums ->
             TopItemsList(
                 items = topAlbums?.payload?.releases.orEmpty(),
@@ -531,7 +527,8 @@ private fun TopItemsSection(
         CategoryState.SONGS -> StatsSection(
             resource = uiState.topSongs[uiState.selectedRange],
             errorTitle = "Couldn't load top songs",
-            onRetry = onRetry
+            onRetry = onRetry,
+            loading = loading
         ) { topSongs ->
             TopItemsList(
                 items = topSongs?.payload?.recordings.orEmpty(),
@@ -639,6 +636,22 @@ private fun ShimmerChipBar(
                         ListenBrainzTheme.shapes.signatureChips
                     )
             )
+        }
+    }
+}
+
+@Composable
+private fun ShimmerTopItems(
+    category: CategoryState,
+    shimmer: Shimmer,
+) {
+    Column {
+        repeat(TOP_ITEMS_COLLAPSED_COUNT) {
+            when (category) {
+                CategoryState.ARTISTS -> ShimmerTopArtistItem(shimmer)
+                CategoryState.ALBUMS,
+                CategoryState.SONGS -> ShimmerTopAlbumsAndSongsItem(shimmer)
+            }
         }
     }
 }
