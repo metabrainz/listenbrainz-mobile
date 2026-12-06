@@ -1,6 +1,7 @@
 package org.listenbrainz.shared.model.feed
 
 import androidx.compose.runtime.Immutable
+import org.listenbrainz.shared.model.ResponseError
 
 @Immutable
 data class FeedCallbacks(
@@ -10,6 +11,7 @@ data class FeedCallbacks(
     val onReview: (event: FeedEvent, entityType: ReviewEntityType, blurbContent: String, rating: Int?, locale: String) -> Unit,
     val onPin: (event: FeedEvent, blurbContent: String?) -> Unit,
     val isCritiqueBrainzLinked: suspend () -> Boolean?,
+    val onRefresh: suspend (page: Int) -> ResponseError?,
     val onPlay: (event: FeedEvent) -> Unit,
     val goToUserPage: (String) -> Unit,
     val goToArtistPage: (String) -> Unit

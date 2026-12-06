@@ -85,7 +85,6 @@ import androidx.compose.ui.zIndex
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
-import androidx.paging.compose.itemKey
 import com.valentinilk.shimmer.Shimmer
 import com.valentinilk.shimmer.ShimmerBounds
 import com.valentinilk.shimmer.rememberShimmer
@@ -108,15 +107,17 @@ import org.listenbrainz.shared.ui.theme.compatibilityMeterColor
 import org.listenbrainz.shared.util.Constants
 import org.listenbrainz.shared.util.PreviewSurface
 import org.listenbrainz.shared.util.SHIMMER_ITEM_COUNT
-import org.listenbrainz.shared.util.RefreshFailureSnackbar
-import org.listenbrainz.shared.util.toResponseError
 import org.listenbrainz.shared.util.Spacer
 import org.listenbrainz.shared.util.Utils.getCoverArtUrl
 import org.listenbrainz.shared.util.consumeHorizontalDrag
-import org.listenbrainz.shared.util.isLoadingFirstPage
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import org.listenbrainz.shared.ui.components.rememberUnloadedTopPullConsumer
+import org.listenbrainz.shared.ui.components.pagedItems
+import org.listenbrainz.shared.model.ResponseError
 import org.listenbrainz.shared.util.optionalSharedElement
 import org.listenbrainz.shared.viewmodel.SocialViewModel
 import org.listenbrainz.shared.viewmodel.UserViewModel
+import org.listenbrainz.shared.ui.components.rememberUserRefreshState
 
 private const val COLLAPSED_ITEM_COUNT = 5
 
@@ -137,6 +138,7 @@ fun ListensScreen(
         loggedInUser = profileUiState.loggedInUser,
         username = profileUiState.username,
         onRefresh = userViewModel::refreshListensTab,
+        refreshListens = userViewModel::refreshRecentListens,
         playListen = playbackViewModel::playListen,
         onDeleteListen = socialViewModel::deleteListen,
         onProfileFollowChange = userViewModel::setProfileFollowed,
@@ -160,6 +162,7 @@ fun ListensScreen(
     loggedInUser: String?,
     username: String?,
     onRefresh: () -> Unit,
+    refreshListens: suspend () -> ResponseError?,
     playListen: (TrackMetadata) -> Unit,
     onDeleteListen: (Metadata) -> Unit,
     onProfileFollowChange: (followed: Boolean) -> Unit,
@@ -169,17 +172,18 @@ fun ListensScreen(
 ) {
     val listState = rememberLazyListState()
     val listensPagingItems = uiState.recentListens.collectAsLazyPagingItems()
-    RefreshFailureSnackbar(listensPagingItems)
+    val snackbarController = LocalSnackbarController.current
 
-    val isRefreshingListens = listensPagingItems.loadState.refresh is LoadState.Loading &&
-        listensPagingItems.itemCount > 0
+    val listensRefresh = rememberUserRefreshState()
     val isRefreshing = uiState.hasContent &&
-        (uiState.isLoading || isRefreshingListens)
+        (uiState.isLoading || listensRefresh.isRefreshing)
 
     val pullRefreshState = rememberPullRefreshState(
         refreshing = isRefreshing,
         onRefresh = {
-            listensPagingItems.refresh()
+            listensRefresh.start {
+                refreshListens()?.let { error -> snackbarController.show(error) }
+            }
             onRefresh()
         }
     )
@@ -381,35 +385,21 @@ private fun ListensTabContent(
                     }
 
                     val allListensState = rememberLazyListState()
+                    val unloadedTopPullConsumer = rememberUnloadedTopPullConsumer(listensPagingItems)
                     LazyColumn(
                         state = allListensState,
                         contentPadding = PaddingValues(bottom = 16.dp),
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .nestedScroll(unloadedTopPullConsumer),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         recentListens(
                             listens = listensPagingItems,
-                            displayCount = listensPagingItems.itemCount,
-                            shimmerCount = SHIMMER_ITEM_COUNT,
+                            firstLoadCount = SHIMMER_ITEM_COUNT,
                             shimmer = shimmer,
                         ) { listen ->
                             ListenCardItem(listen = listen)
-                        }
-
-                        item(contentType = "loader") {
-                            when (val append = listensPagingItems.loadState.append) {
-                                is LoadState.Loading -> ShimmerListensItem(
-                                    shimmer = shimmer,
-                                    modifier = Modifier.padding(vertical = ListenBrainzTheme.paddings.lazyListAdjacent)
-                                )
-
-                                is LoadState.Error -> ErrorState(
-                                    error = append.toResponseError(),
-                                    onRetry = listensPagingItems::retry
-                                )
-
-                                is LoadState.NotLoading -> Unit
-                            }
                         }
                     }
                 }
@@ -455,8 +445,8 @@ private fun ListensTabContent(
 
                     recentListens(
                         listens = listensPagingItems,
-                        displayCount = listensPagingItems.itemCount.coerceAtMost(COLLAPSED_ITEM_COUNT),
-                        shimmerCount = COLLAPSED_ITEM_COUNT,
+                        firstLoadCount = COLLAPSED_ITEM_COUNT,
+                        maxCount = COLLAPSED_ITEM_COUNT,
                         shimmer = shimmer,
                     ) { listen ->
                         ListenCardItem(listen = listen)
@@ -599,42 +589,45 @@ private fun ListensTabContent(
 
 private fun LazyListScope.recentListens(
     listens: LazyPagingItems<Listen>,
-    displayCount: Int,
-    shimmerCount: Int,
+    firstLoadCount: Int,
     shimmer: Shimmer,
+    maxCount: Int = Int.MAX_VALUE,
     listenCard: @Composable LazyItemScope.(Listen) -> Unit,
 ) {
-    val refreshState = listens.loadState.refresh
-    when {
-        listens.isLoadingFirstPage -> items(shimmerCount, contentType = { "shimmer" }) {
-            ShimmerListensItem(
-                shimmer = shimmer,
-                modifier = Modifier.padding(vertical = ListenBrainzTheme.paddings.lazyListAdjacent)
-            )
-        }
-
-        listens.itemCount == 0 && refreshState is LoadState.Error -> item {
-            ErrorState(
-                error = refreshState.toResponseError(),
-                onRetry = listens::retry
-            )
-        }
-
-        listens.itemCount == 0 -> item {
+    val isEmpty = listens.itemCount == 0 && listens.loadState.refresh is LoadState.NotLoading
+    if (isEmpty) {
+        item {
             EmptyState(
                 title = "No listens yet",
                 message = "Listens submitted to ListenBrainz will show up here."
             )
         }
-
-        else -> items(
-            count = displayCount,
-            key = listens.itemKey { it.sharedTransitionId },
-            contentType = { "listen" }
-        ) { index ->
-            listenCard(listens[index] ?: return@items)
+    } else {
+        pagedItems(
+            items = listens,
+            firstLoadCount = firstLoadCount,
+            maxCount = maxCount,
+            key = { it.sharedTransitionId },
+            contentType = { "listen" },
+            loading = { ListenShimmer(shimmer = shimmer) },
+            failed = { error, onRetry ->
+                ErrorState(
+                    error = error,
+                    onRetry = onRetry
+                )
+            }
+        ) { _, listen ->
+            listenCard(listen)
         }
     }
+}
+
+@Composable
+private fun ListenShimmer(shimmer: Shimmer) {
+    ShimmerListensItem(
+        shimmer = shimmer,
+        modifier = Modifier.padding(vertical = ListenBrainzTheme.paddings.lazyListAdjacent)
+    )
 }
 
 @Composable
@@ -1422,6 +1415,7 @@ private fun ListensScreenPreview(uiState: ListensTabUiState) {
             loggedInUser = ListensScreenMockData.LOGGED_IN_USER,
             username = "musiclover123",
             onRefresh = {},
+            refreshListens = { null },
             playListen = {},
             onDeleteListen = {},
             onProfileFollowChange = {},

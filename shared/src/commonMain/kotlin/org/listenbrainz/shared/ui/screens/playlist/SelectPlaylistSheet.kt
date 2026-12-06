@@ -31,7 +31,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.sp
 import org.koin.compose.viewmodel.koinViewModel
-import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
 import kotlinx.coroutines.launch
 import org.listenbrainz.shared.model.Metadata
@@ -41,6 +40,20 @@ import org.listenbrainz.shared.util.showToast
 import org.listenbrainz.shared.ui.theme.ListenBrainzTheme
 import org.listenbrainz.shared.ui.theme.lb_purple
 import org.listenbrainz.shared.viewmodel.PlaylistDataViewModel
+import org.listenbrainz.shared.ui.components.rememberUserRefreshState
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.paging.PagingData
+import androidx.paging.compose.LazyPagingItems
+import com.valentinilk.shimmer.Shimmer
+import com.valentinilk.shimmer.ShimmerBounds
+import com.valentinilk.shimmer.rememberShimmer
+import com.valentinilk.shimmer.shimmer
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.listenbrainz.shared.ui.components.ErrorState
+import org.listenbrainz.shared.ui.components.pagedItems
+import org.listenbrainz.shared.ui.components.snackbar.LocalSnackbarController
+import androidx.compose.ui.platform.LocalDensity
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterialApi::class)
 @Composable
@@ -54,20 +67,16 @@ fun SelectPlaylist(
     val scope = rememberCoroutineScope()
     val userPlaylistData = viewModel.userPlaylistPager.collectAsLazyPagingItems()
     val collabPlaylistData = viewModel.collabPlaylistPager.collectAsLazyPagingItems()
-    val isRefreshing = remember(
-        userPlaylistData.loadState.refresh,
-        collabPlaylistData.loadState.refresh
-    ) {
-        userPlaylistData.loadState.refresh is LoadState.Loading ||
-                collabPlaylistData.loadState.refresh is LoadState.Loading
+    val playlistsRefresh = rememberUserRefreshState()
+    val isRefreshing = playlistsRefresh.isRefreshing
+    val snackbarController = LocalSnackbarController.current
+    val refreshPlaylists: suspend () -> Unit = {
+        viewModel.refreshSelectablePlaylists()?.let { snackbarController.show(it) }
     }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val pullRefreshState = rememberPullRefreshState(
         refreshing = isRefreshing,
-        onRefresh = {
-            userPlaylistData.refresh()
-            collabPlaylistData.refresh()
-        }
+        onRefresh = { playlistsRefresh.start(refreshPlaylists) }
     )
     val isAddingTrack by viewModel.isLoadingWhileAddingTrack.collectAsState()
 
@@ -80,9 +89,9 @@ fun SelectPlaylist(
 
     viewModel.RegisterSnackbars()
 
+    // Opening the sheet asks for fresh playlists, so it spins like a pull.
     LaunchedEffect(Unit) {
-        userPlaylistData.refresh()
-        collabPlaylistData.refresh()
+        playlistsRefresh.start(refreshPlaylists)
     }
 
     ModalBottomSheet(
@@ -105,10 +114,8 @@ fun SelectPlaylist(
                     }
                 },
                 onCreateNewPlaylist = onCreateNewPlaylist,
-                getUserPlaylist = userPlaylistData::get,
-                getCollabPlaylist = collabPlaylistData::get,
-                userPlaylistDataSize = userPlaylistData.itemCount,
-                collabPlaylistDataSize = collabPlaylistData.itemCount,
+                userPlaylists = userPlaylistData,
+                collabPlaylists = collabPlaylistData,
                 isRefreshing = isRefreshing,
                 pullRefreshState = pullRefreshState,
             )
@@ -138,13 +145,12 @@ private fun SelectPlaylistBase(
     modifier: Modifier = Modifier,
     onSelect: (UserPlaylist) -> Unit,
     onCreateNewPlaylist: () -> Unit,
-    getUserPlaylist: (Int) -> UserPlaylist?,
-    getCollabPlaylist: (Int) -> UserPlaylist?,
-    userPlaylistDataSize: Int,
-    collabPlaylistDataSize: Int,
+    userPlaylists: LazyPagingItems<UserPlaylist>,
+    collabPlaylists: LazyPagingItems<UserPlaylist>,
     isRefreshing: Boolean,
     pullRefreshState: PullRefreshState,
 ) {
+    val shimmer = rememberShimmer(shimmerBounds = ShimmerBounds.View)
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -215,13 +221,14 @@ private fun SelectPlaylistBase(
                     }
                 }
 
-                items(userPlaylistDataSize) { index ->
-                    getUserPlaylist(index)?.let { playlist ->
-                        PlaylistItem(playlist = playlist, onClick = { onSelect(playlist) })
-                    }
-                }
+                playlistItems(
+                    playlists = userPlaylists,
+                    keyPrefix = "user",
+                    shimmer = shimmer,
+                    onSelect = onSelect
+                )
 
-                if (collabPlaylistDataSize > 0) {
+                if (collabPlaylists.itemCount > 0) {
                     item {
                         Spacer(modifier = Modifier.height(32.dp))
                         Text(
@@ -234,11 +241,12 @@ private fun SelectPlaylistBase(
                     }
                 }
 
-                items(collabPlaylistDataSize) { index ->
-                    getCollabPlaylist(index)?.let { playlist ->
-                        PlaylistItem(playlist = playlist, onClick = { onSelect(playlist) })
-                    }
-                }
+                playlistItems(
+                    playlists = collabPlaylists,
+                    keyPrefix = "collab",
+                    shimmer = shimmer,
+                    onSelect = onSelect
+                )
             }
         }
 
@@ -252,6 +260,50 @@ private fun SelectPlaylistBase(
     }
 }
 
+
+private fun LazyListScope.playlistItems(
+    playlists: LazyPagingItems<UserPlaylist>,
+    keyPrefix: String,
+    shimmer: Shimmer,
+    onSelect: (UserPlaylist) -> Unit
+) {
+    pagedItems(
+        items = playlists,
+        // The pull spinner already shows the first load.
+        firstLoadCount = 0,
+        keyPrefix = keyPrefix,
+        loading = { PlaylistItemShimmer(shimmer = shimmer) },
+        failed = { error, onRetry ->
+            ErrorState(
+                error = error,
+                onRetry = onRetry
+            )
+        }
+    ) { _, playlist ->
+        PlaylistItem(playlist = playlist, onClick = { onSelect(playlist) })
+    }
+}
+
+@Composable
+private fun PlaylistItemShimmer(shimmer: Shimmer) {
+    val lineHeight = with(LocalDensity.current) {
+        MaterialTheme.typography.bodyLarge.lineHeight.toDp()
+    }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .padding(vertical = 16.dp, horizontal = 16.dp)
+                .width(160.dp)
+                .height(lineHeight)
+                .shimmer(shimmer)
+                .background(
+                    color = ListenBrainzTheme.colorScheme.text.copy(alpha = 0.2f),
+                    shape = RoundedCornerShape(2.dp)
+                )
+        )
+        HorizontalDivider(color = ListenBrainzTheme.colorScheme.text.copy(0.2f))
+    }
+}
 
 @Composable
 fun PlaylistItem(playlist: UserPlaylist, onClick: () -> Unit) {
@@ -275,8 +327,12 @@ fun PlaylistItem(playlist: UserPlaylist, onClick: () -> Unit) {
 @Preview(showBackground = true, uiMode = AndroidUiModes.UI_MODE_NIGHT_YES)
 @Composable
 fun SelectPlaylistBasePreview() {
-    val userPlaylists = List(3) { UserPlaylist("User Playlist ${it + 1}") }
-    val collabPlaylists = List(2) { UserPlaylist("Collab Playlist ${it + 1}") }
+    val userPlaylists = remember {
+        MutableStateFlow(PagingData.from(List(3) { UserPlaylist("User Playlist ${it + 1}") }))
+    }.collectAsLazyPagingItems()
+    val collabPlaylists = remember {
+        MutableStateFlow(PagingData.from(List(2) { UserPlaylist("Collab Playlist ${it + 1}") }))
+    }.collectAsLazyPagingItems()
     val isRefreshing by remember { mutableStateOf(false) }
     val pullRefreshState = rememberPullRefreshState(refreshing = isRefreshing, onRefresh = {})
 
@@ -285,10 +341,8 @@ fun SelectPlaylistBasePreview() {
             songName = "Mannat",
             onSelect = {},
             onCreateNewPlaylist = {},
-            getUserPlaylist = { index -> userPlaylists.getOrNull(index) },
-            getCollabPlaylist = { index -> collabPlaylists.getOrNull(index) },
-            userPlaylistDataSize = userPlaylists.size,
-            collabPlaylistDataSize = collabPlaylists.size,
+            userPlaylists = userPlaylists,
+            collabPlaylists = collabPlaylists,
             isRefreshing = isRefreshing,
             pullRefreshState = pullRefreshState,
         )

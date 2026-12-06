@@ -27,13 +27,14 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.CircularProgressIndicator
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Done
@@ -55,7 +56,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalDensity
@@ -65,11 +65,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.paging.LoadState
 import androidx.paging.PagingData
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
-import androidx.paging.compose.itemContentType
 import com.valentinilk.shimmer.Shimmer
 import com.valentinilk.shimmer.ShimmerBounds
 import com.valentinilk.shimmer.rememberShimmer
@@ -87,7 +85,6 @@ import org.listenbrainz.shared.model.feed.ReviewEntityType
 import org.listenbrainz.shared.ui.components.ErrorState
 import org.listenbrainz.shared.ui.components.ListenCardSmall
 import org.listenbrainz.shared.ui.components.NavigationChips
-import org.listenbrainz.shared.ui.components.RetryButton
 import org.listenbrainz.shared.ui.components.TitleAndSubtitle
 import org.listenbrainz.shared.ui.components.dialogs.Dialog
 import org.listenbrainz.shared.ui.components.dialogs.PersonalRecommendationDialog
@@ -99,12 +96,15 @@ import org.listenbrainz.shared.ui.navigation.ScrollToTopHandler
 import org.listenbrainz.shared.ui.navigation.TopBarActions
 import org.listenbrainz.shared.ui.theme.ListenBrainzTheme
 import org.listenbrainz.shared.util.PreviewSurface
-import org.listenbrainz.shared.util.toResponseError
 import org.listenbrainz.shared.util.SHIMMER_ITEM_COUNT
-import org.listenbrainz.shared.util.isLoadingFirstPage
 import org.listenbrainz.shared.viewmodel.FeedViewModel
 import org.listenbrainz.shared.viewmodel.PlaybackViewModel
 import org.listenbrainz.shared.viewmodel.SocialViewModel
+import org.listenbrainz.shared.ui.components.rememberUserRefreshState
+import org.listenbrainz.shared.ui.components.pagedItems
+import org.listenbrainz.shared.ui.components.snackbar.LocalSnackbarController
+import org.listenbrainz.shared.ui.components.rememberUnloadedTopPullConsumer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 
 @Composable
 fun FeedScreen(
@@ -143,6 +143,13 @@ fun FeedScreen(
                     socialViewModel.pin(event.metadata, blurbContent)
                 },
                 isCritiqueBrainzLinked = viewModel::isCritiqueBrainzLinked,
+                onRefresh = { page ->
+                    when (page) {
+                        0 -> viewModel.refreshMyFeed()
+                        1 -> viewModel.refreshFollowListens()
+                        else -> viewModel.refreshSimilarListens()
+                    }
+                },
                 onPlay = { event ->
                     event.metadata.trackMetadata?.let(playbackViewModel::playListen)
                 },
@@ -173,18 +180,14 @@ fun FeedScreen(
     val similarListensListState = rememberLazyListState()
 
     val pagerState = rememberPagerState { 3 }
-    val isRefreshing = remember(
-        pagerState.currentPage,
-        myFeedPagingData.loadState.refresh
-    ) {
-        when (pagerState.currentPage) {
-            0 -> myFeedPagingData.loadState.refresh is LoadState.Loading
-            1 -> followListensPagingData.loadState.refresh is LoadState.Loading
-            2 -> similarListensPagingData.loadState.refresh is LoadState.Loading
-            else -> false
-        }
-    }
+    val snackbarController = LocalSnackbarController.current
+    val feedRefreshes = listOf(
+        rememberUserRefreshState(),
+        rememberUserRefreshState(),
+        rememberUserRefreshState()
+    )
 
+    val isRefreshing = feedRefreshes.getOrNull(pagerState.currentPage)?.isRefreshing == true
     val shimmerInstance = rememberShimmer(
         shimmerBounds = ShimmerBounds.View
     )
@@ -203,10 +206,9 @@ fun FeedScreen(
     val pullRefreshState = rememberPullRefreshState(
         refreshing = isRefreshing,
         onRefresh = {
-            when (pagerState.currentPage) {
-                0 -> myFeedPagingData.refresh()
-                1 -> followListensPagingData.refresh()
-                2 -> similarListensPagingData.refresh()
+            val page = pagerState.currentPage
+            feedRefreshes.getOrNull(page)?.start {
+                callbacks.onRefresh(page)?.let { snackbarController.show(it) }
             }
         }
     )
@@ -289,20 +291,6 @@ fun FeedScreen(
                         shimmerInstance = shimmerInstance
                     )
                 }
-            }
-
-            val myFeedRefreshState = myFeedPagingData.loadState.refresh
-            if (myFeedPagingData.itemCount == 0 && myFeedRefreshState is LoadState.Error) {
-                ErrorState(
-                    modifier = Modifier.align(Alignment.Center),
-                    error = myFeedRefreshState.toResponseError(),
-                    title = "Couldn't load your feed",
-                    onRetry = {
-                        myFeedPagingData.retry()
-                        similarListensPagingData.retry()
-                        followListensPagingData.retry()
-                    }
-                )
             }
 
             Column(Modifier
@@ -436,79 +424,74 @@ private fun MyFeed(
 ) {
     val dropdownItemIndex = rememberSaveable { mutableStateOf<Int?>(null) }
 
+    val unloadedTopPullConsumer = rememberUnloadedTopPullConsumer(pagingData)
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .widthIn(max = LocalWindowInfo.current.containerDpSize.width),
+            .widthIn(max = LocalWindowInfo.current.containerDpSize.width)
+            .nestedScroll(unloadedTopPullConsumer),
         state = listState,
         contentPadding = PaddingValues(top = headerBarHeight)
     ) {
-        if (pagingData.isLoadingFirstPage) {
-            items(SHIMMER_ITEM_COUNT, contentType = { "shimmer" }) {
-                ShimmerMyFeedItem(shimmerInstance)
-            }
-        } else {
-            items(
-                count = pagingData.itemCount,
-                contentType = pagingData.itemContentType { item -> item.eventType }
-            ) { index ->
-                pagingData[index]?.apply {
-                    AnimatedVisibility(
-                        visible = uiState.isDeletedMap[event.id] != true,
-                        enter = expandVertically(),
-                        exit = shrinkVertically()
-                    ) {
-                        FeedEventContent(
-                            type = eventType,
-                            event = event,
-                            parentUser = parentUser,
-                            isHidden = uiState.isHiddenMap[event.id] == true,
-                            onDeleteOrHide = {
-                                onDeleteOrHide(event, eventType, parentUser)
-                            },
-                            dropDownState = dropdownItemIndex.value,
-                            index = index,
-                            onDropdownClick = {
-                                dropdownItemIndex.value =
-                                    if (dropdownItemIndex.value == null) index else null
-                            },
-                            onRecommend = {
-                                recommendTrack(event)
-                                dropdownItemIndex.value = null
-                            },
-                            onPersonallyRecommend = {
-                                personallyRecommendTrack(event)
-                                dropdownItemIndex.value = null
-                            },
-                            onReview = {
-                                review(event)
-                                dropdownItemIndex.value = null
-                            },
-                            onPin = {
-                                pin(event)
-                                dropdownItemIndex.value = null
-                            },
-                            onOpenInMusicBrainz = {
-                                uriHandler.openUri(
-                                    "https://musicbrainz.org/recording/${
-                                        event.metadata.trackMetadata?.mbidMapping?.recordingMbid
-                                            ?: return@FeedEventContent
-                                    }"
-                                )
-                                dropdownItemIndex.value = null
-                            },
-                            onClick = {
-                                onPlay(event)
-                                dropdownItemIndex.value = null
-                            },
-                            goToUserPage = goToUserPage,
-                            goToArtistPage = goToArtistPage
-                        )
-                    }
+        feedItems(
+            pagingData = pagingData,
+            loading = { ShimmerMyFeedItem(shimmerInstance) },
+            contentType = { item -> item.eventType }
+        ) { index, item ->
+            item.apply {
+                AnimatedVisibility(
+                    visible = uiState.isDeletedMap[event.id] != true,
+                    enter = expandVertically(),
+                    exit = shrinkVertically()
+                ) {
+                    FeedEventContent(
+                        type = eventType,
+                        event = event,
+                        parentUser = parentUser,
+                        isHidden = uiState.isHiddenMap[event.id] == true,
+                        onDeleteOrHide = {
+                            onDeleteOrHide(event, eventType, parentUser)
+                        },
+                        dropDownState = dropdownItemIndex.value,
+                        index = index,
+                        onDropdownClick = {
+                            dropdownItemIndex.value =
+                                if (dropdownItemIndex.value == null) index else null
+                        },
+                        onRecommend = {
+                            recommendTrack(event)
+                            dropdownItemIndex.value = null
+                        },
+                        onPersonallyRecommend = {
+                            personallyRecommendTrack(event)
+                            dropdownItemIndex.value = null
+                        },
+                        onReview = {
+                            review(event)
+                            dropdownItemIndex.value = null
+                        },
+                        onPin = {
+                            pin(event)
+                            dropdownItemIndex.value = null
+                        },
+                        onOpenInMusicBrainz = {
+                            uriHandler.openUri(
+                                "https://musicbrainz.org/recording/${
+                                    event.metadata.trackMetadata?.mbidMapping?.recordingMbid
+                                        ?: return@FeedEventContent
+                                }"
+                            )
+                            dropdownItemIndex.value = null
+                        },
+                        onClick = {
+                            onPlay(event)
+                            dropdownItemIndex.value = null
+                        },
+                        goToUserPage = goToUserPage,
+                        goToArtistPage = goToArtistPage
+                    )
                 }
             }
-
-            item { PagerRearLoadingIndicator(pagingData) }
         }
     }
 
@@ -534,98 +517,91 @@ fun FollowListens(
         mutableStateOf(null)
     }
 
+    val unloadedTopPullConsumer = rememberUnloadedTopPullConsumer(pagingData)
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .nestedScroll(unloadedTopPullConsumer),
         state = listState,
         contentPadding = PaddingValues(top = headerBarHeight)
     ) {
-        if (pagingData.isLoadingFirstPage) {
-            items(SHIMMER_ITEM_COUNT, contentType = { "shimmer" }) {
-                ShimmerListensItem(shimmerInstance)
-            }
-        } else {
-            items(
-                count = pagingData.itemCount,
-                contentType = { "listen" }
-            ) { index: Int ->
+        feedItems(
+            pagingData = pagingData,
+            loading = { ShimmerListensItem(shimmerInstance) },
+            contentType = { "listen" }
+        ) { index, item ->
+            item.apply {
 
-                pagingData[index]?.apply {
-
-                    ListenCardSmall(
-                        modifier = Modifier.padding(
-                            horizontal = ListenBrainzTheme.paddings.horizontal,
-                            vertical = ListenBrainzTheme.paddings.lazyListAdjacent
+                ListenCardSmall(
+                    modifier = Modifier.padding(
+                        horizontal = ListenBrainzTheme.paddings.horizontal,
+                        vertical = ListenBrainzTheme.paddings.lazyListAdjacent
+                    ),
+                    trackName = event.metadata.trackMetadata?.trackName ?: "Unknown",
+                    artists = event.metadata.trackMetadata?.mbidMapping?.artists ?: listOf(
+                        FeedListenArtist(
+                            event.metadata.trackMetadata?.artistName ?: "",
+                            null,
+                            ""
+                        )
+                    ),
+                    coverArtUrl =
+                        org.listenbrainz.shared.util.Utils.getCoverArtUrl(
+                            caaReleaseMbid = event.metadata.trackMetadata?.mbidMapping?.caaReleaseMbid,
+                            caaId = event.metadata.trackMetadata?.mbidMapping?.caaId
                         ),
-                        trackName = event.metadata.trackMetadata?.trackName ?: "Unknown",
-                        artists = event.metadata.trackMetadata?.mbidMapping?.artists ?: listOf(
-                            FeedListenArtist(
-                                event.metadata.trackMetadata?.artistName ?: "",
-                                null,
-                                ""
-                            )
-                        ),
-                        coverArtUrl =
-                            org.listenbrainz.shared.util.Utils.getCoverArtUrl(
-                                caaReleaseMbid = event.metadata.trackMetadata?.mbidMapping?.caaReleaseMbid,
-                                caaId = event.metadata.trackMetadata?.mbidMapping?.caaId
-                            ),
-                        onDropdownIconClick = {
-                            dropdownItemIndex.value =
-                                if (dropdownItemIndex.value == null) index else null
-                        },
-                        dropDown = {
-                            SocialDropdown(
-                                isExpanded = dropdownItemIndex.value == index,
-                                metadata = event.metadata,
-                                onDismiss = {
-                                    dropdownItemIndex.value = null
-                                },
-                                onRecommend = {
-                                    recommendTrack(event)
-                                    dropdownItemIndex.value = null
-                                },
-                                onPersonallyRecommend = {
-                                    personallyRecommendTrack(event)
-                                    dropdownItemIndex.value = null
-                                },
-                                onReview = {
-                                    review(event)
-                                    dropdownItemIndex.value = null
-                                },
-                                onPin = {
-                                    pin(event)
-                                    dropdownItemIndex.value = null
-                                },
-                                onOpenInMusicBrainz = {
-                                    uriHandler.openUri("https://musicbrainz.org/recording/${event.metadata.trackMetadata?.mbidMapping?.recordingMbid ?: return@SocialDropdown}")
-                                }
-                            )
-                        },
-                        trailingContent = { modifier ->
-                            Column(modifier, horizontalAlignment = Alignment.End) {
-                                TitleAndSubtitle(
-                                    title = event.username ?: "Unknown",
-                                    artists = listOf(),
-                                    titleColor = ListenBrainzTheme.colorScheme.lbSignature,
-                                    goToArtistPage = goToArtistPage
-                                )
-                                Date(
-                                    event = event,
-                                    parentUser = parentUser,
-                                    eventType = eventType
-                                )
+                    onDropdownIconClick = {
+                        dropdownItemIndex.value =
+                            if (dropdownItemIndex.value == null) index else null
+                    },
+                    dropDown = {
+                        SocialDropdown(
+                            isExpanded = dropdownItemIndex.value == index,
+                            metadata = event.metadata,
+                            onDismiss = {
+                                dropdownItemIndex.value = null
+                            },
+                            onRecommend = {
+                                recommendTrack(event)
+                                dropdownItemIndex.value = null
+                            },
+                            onPersonallyRecommend = {
+                                personallyRecommendTrack(event)
+                                dropdownItemIndex.value = null
+                            },
+                            onReview = {
+                                review(event)
+                                dropdownItemIndex.value = null
+                            },
+                            onPin = {
+                                pin(event)
+                                dropdownItemIndex.value = null
+                            },
+                            onOpenInMusicBrainz = {
+                                uriHandler.openUri("https://musicbrainz.org/recording/${event.metadata.trackMetadata?.mbidMapping?.recordingMbid ?: return@SocialDropdown}")
                             }
-                        },
-                        goToArtistPage = goToArtistPage
-                    ) {
-                        onPlay(event)
-                    }
-
+                        )
+                    },
+                    trailingContent = { modifier ->
+                        Column(modifier, horizontalAlignment = Alignment.End) {
+                            TitleAndSubtitle(
+                                title = event.username ?: "Unknown",
+                                artists = listOf(),
+                                titleColor = ListenBrainzTheme.colorScheme.lbSignature,
+                                goToArtistPage = goToArtistPage
+                            )
+                            Date(
+                                event = event,
+                                parentUser = parentUser,
+                                eventType = eventType
+                            )
+                        }
+                    },
+                    goToArtistPage = goToArtistPage
+                ) {
+                    onPlay(event)
                 }
-            }
 
-            item {
-                PagerRearLoadingIndicator(pagingData)
             }
         }
     }
@@ -651,108 +627,100 @@ fun SimilarListens(
         mutableStateOf(null)
     }
 
+    val unloadedTopPullConsumer = rememberUnloadedTopPullConsumer(pagingData)
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .nestedScroll(unloadedTopPullConsumer),
         state = listState,
         contentPadding = PaddingValues(top = headerBarHeight)
     ) {
-        if (pagingData.isLoadingFirstPage) {
-            items(SHIMMER_ITEM_COUNT, contentType = { "shimmer" }) {
-                ShimmerListensItem(shimmerInstance)
-            }
-        } else {
-            items(
-                count = pagingData.itemCount,
-                contentType = { "listen" }
-            ) { index: Int ->
+        feedItems(
+            pagingData = pagingData,
+            loading = { ShimmerListensItem(shimmerInstance) },
+            contentType = { "listen" }
+        ) { index, item ->
+            item.run {
 
-                pagingData[index]?.run {
-
-                    ListenCardSmall(
-                        modifier = Modifier.padding(
-                            horizontal = ListenBrainzTheme.paddings.horizontal,
-                            vertical = ListenBrainzTheme.paddings.lazyListAdjacent
+                ListenCardSmall(
+                    modifier = Modifier.padding(
+                        horizontal = ListenBrainzTheme.paddings.horizontal,
+                        vertical = ListenBrainzTheme.paddings.lazyListAdjacent
+                    ),
+                    trackName = event.metadata.trackMetadata?.trackName ?: "Unknown",
+                    artists = event.metadata.trackMetadata?.mbidMapping?.artists ?: listOf(
+                        FeedListenArtist(
+                            event.metadata.trackMetadata?.artistName ?: "",
+                            null,
+                            ""
+                        )
+                    ),
+                    coverArtUrl =
+                        org.listenbrainz.shared.util.Utils.getCoverArtUrl(
+                            caaReleaseMbid = event.metadata.trackMetadata?.mbidMapping?.caaReleaseMbid,
+                            caaId = event.metadata.trackMetadata?.mbidMapping?.caaId
                         ),
-                        trackName = event.metadata.trackMetadata?.trackName ?: "Unknown",
-                        artists = event.metadata.trackMetadata?.mbidMapping?.artists ?: listOf(
-                            FeedListenArtist(
-                                event.metadata.trackMetadata?.artistName ?: "",
-                                null,
-                                ""
-                            )
-                        ),
-                        coverArtUrl =
-                            org.listenbrainz.shared.util.Utils.getCoverArtUrl(
-                                caaReleaseMbid = event.metadata.trackMetadata?.mbidMapping?.caaReleaseMbid,
-                                caaId = event.metadata.trackMetadata?.mbidMapping?.caaId
-                            ),
-                        onDropdownIconClick = {
-                            dropdownItemIndex.value = if (dropdownItemIndex.value == null) {
-                                index
-                            } else {
-                                null
+                    onDropdownIconClick = {
+                        dropdownItemIndex.value = if (dropdownItemIndex.value == null) {
+                            index
+                        } else {
+                            null
+                        }
+                    },
+                    dropDown = {
+                        SocialDropdown(
+                            isExpanded = dropdownItemIndex.value == index,
+                            metadata = event.metadata,
+                            onDismiss = { dropdownItemIndex.value = null },
+                            onRecommend = {
+                                recommendTrack(event)
+                                dropdownItemIndex.value = null
+                            },
+                            onPersonallyRecommend = {
+                                personallyRecommendTrack(event)
+                                dropdownItemIndex.value = null
+                            },
+                            onReview = {
+                                review(event)
+                                dropdownItemIndex.value = null
+                            },
+                            onPin = {
+                                pin(event)
+                                dropdownItemIndex.value = null
+                            },
+                            onOpenInMusicBrainz = {
+                                uriHandler.openUri("https://musicbrainz.org/recording/${event.metadata.trackMetadata?.mbidMapping?.recordingMbid ?: return@SocialDropdown}")
                             }
-                        },
-                        dropDown = {
-                            SocialDropdown(
-                                isExpanded = dropdownItemIndex.value == index,
-                                metadata = event.metadata,
-                                onDismiss = { dropdownItemIndex.value = null },
-                                onRecommend = {
-                                    recommendTrack(event)
-                                    dropdownItemIndex.value = null
-                                },
-                                onPersonallyRecommend = {
-                                    personallyRecommendTrack(event)
-                                    dropdownItemIndex.value = null
-                                },
-                                onReview = {
-                                    review(event)
-                                    dropdownItemIndex.value = null
-                                },
-                                onPin = {
-                                    pin(event)
-                                    dropdownItemIndex.value = null
-                                },
-                                onOpenInMusicBrainz = {
-                                    uriHandler.openUri("https://musicbrainz.org/recording/${event.metadata.trackMetadata?.mbidMapping?.recordingMbid ?: return@SocialDropdown}")
-                                }
+                        )
+                    },
+                    trailingContent = { modifier ->
+                        /*TitleAndSubtitle(
+                    modifier = modifier,
+                    title = event.username ?: "Unknown",
+                    subtitle = similarityToPercent(event.similarity),
+                    alignment = Alignment.End,
+                    titleColor = ListenBrainzTheme.colorScheme.lbSignature,
+                    subtitleColor = ListenBrainzTheme.colorScheme.lbSignatureInverse
+                )*/
+                        Column(modifier, horizontalAlignment = Alignment.End) {
+                            TitleAndSubtitle(
+                                title = event.username ?: "Unknown",
+                                artists = listOf(),
+                                titleColor = ListenBrainzTheme.colorScheme.lbSignature,
+                                goToArtistPage = goToArtistPage
                             )
-                        },
-                        trailingContent = { modifier ->
-                            /*TitleAndSubtitle(
-                        modifier = modifier,
-                        title = event.username ?: "Unknown",
-                        subtitle = similarityToPercent(event.similarity),
-                        alignment = Alignment.End,
-                        titleColor = ListenBrainzTheme.colorScheme.lbSignature,
-                        subtitleColor = ListenBrainzTheme.colorScheme.lbSignatureInverse
-                    )*/
-                            Column(modifier, horizontalAlignment = Alignment.End) {
-                                TitleAndSubtitle(
-                                    title = event.username ?: "Unknown",
-                                    artists = listOf(),
-                                    titleColor = ListenBrainzTheme.colorScheme.lbSignature,
-                                    goToArtistPage = goToArtistPage
-                                )
-                                Date(
-                                    event = event,
-                                    parentUser = parentUser,
-                                    eventType = eventType
-                                )
-                            }
-                        },
-                        goToArtistPage = goToArtistPage
-                    ) {
-                        onPlay(event)
-                    }
-
+                            Date(
+                                event = event,
+                                parentUser = parentUser,
+                                eventType = eventType
+                            )
+                        }
+                    },
+                    goToArtistPage = goToArtistPage
+                ) {
+                    onPlay(event)
                 }
-            }
 
-
-            item {
-                PagerRearLoadingIndicator(pagingData)
             }
         }
     }
@@ -956,65 +924,64 @@ fun ShimmerListensItem(
 
 }
 
-@Composable
-private fun PagerRearLoadingIndicator(pagingData: LazyPagingItems<FeedUiEventItem>) {
+private fun LazyListScope.feedItems(
+    pagingData: LazyPagingItems<FeedUiEventItem>,
+    loading: @Composable LazyItemScope.() -> Unit,
+    contentType: (FeedUiEventItem) -> Any?,
+    itemContent: @Composable LazyItemScope.(index: Int, item: FeedUiEventItem) -> Unit
+) {
+    pagedItems(
+        items = pagingData,
+        firstLoadCount = SHIMMER_ITEM_COUNT,
+        loading = loading,
+        failed = { error, onRetry ->
+            val modifier = if (pagingData.itemCount == 0) {
+                Modifier.fillParentMaxSize()
+            } else {
+                Modifier.fillMaxWidth()
+            }
+            ErrorState(
+                modifier = modifier,
+                error = error,
+                onRetry = onRetry
+            )
+        },
+        contentType = contentType,
+        endReached = {
+            val modifier = if (pagingData.itemCount == 0) {
+                Modifier.fillParentMaxSize()
+            } else {
+                Modifier.fillMaxWidth()
+            }
+            FeedEndRow(modifier = modifier)
+        },
+        itemContent = itemContent
+    )
+}
 
-    Box(
-        modifier = if (pagingData.itemCount == 0) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
-    ) {
-        if (
-            pagingData.itemCount != 0 &&
-            pagingData.loadState.append is LoadState.Loading
+@Composable
+private fun FeedEndRow(modifier: Modifier) {
+    Box(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(vertical = 32.dp), // Default height of m3 button is 40.dp)
+            verticalAlignment = Alignment.CenterVertically
         ) {
 
-            CircularProgressIndicator(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(vertical = 32.dp) // Default height of m3 button is 40.dp
-                    .size(24.dp),
-                strokeCap = StrokeCap.Round,
+            Icon(
+                imageVector = Icons.Rounded.Done,
+                contentDescription = "End of feed.",
+                tint = ListenBrainzTheme.colorScheme.lbSignature
+            )
+
+            Spacer(modifier = Modifier.width(6.dp))
+
+            Text(
+                text = "You are all caught up!",
+                fontWeight = FontWeight.Medium,
                 color = ListenBrainzTheme.colorScheme.lbSignature
             )
-
-        } else if (pagingData.loadState.append is LoadState.Error) {
-
-            RetryButton(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(vertical = 24.dp),
-                onClick = {
-                    pagingData.retry()
-                }
-            )
-
-        } else if (
-            pagingData.loadState.refresh is LoadState.NotLoading &&
-            pagingData.loadState.append is LoadState.NotLoading
-        ) {
-            // No more data to page.
-            Row(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(vertical = 32.dp), // Default height of m3 button is 40.dp)
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-
-                Icon(
-                    imageVector = Icons.Rounded.Done,
-                    contentDescription = "End of feed.",
-                    tint = ListenBrainzTheme.colorScheme.lbSignature
-                )
-
-                Spacer(modifier = Modifier.width(6.dp))
-
-                Text(
-                    text = "You are all caught up!",
-                    fontWeight = FontWeight.Medium,
-                    color = ListenBrainzTheme.colorScheme.lbSignature
-                )
-            }
-
-
         }
     }
 }
@@ -1064,6 +1031,7 @@ private fun FeedScreenPreview() {
                 onReview = { _, _, _, _, _ -> },
                 onPin = { _, _ -> },
                 isCritiqueBrainzLinked = { true },
+                onRefresh = { null },
                 onPlay = {},
                 goToUserPage = {},
                 goToArtistPage = {}

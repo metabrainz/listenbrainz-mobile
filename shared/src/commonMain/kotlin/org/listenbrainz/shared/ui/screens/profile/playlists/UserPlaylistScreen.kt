@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.ExperimentalMaterialApi
@@ -68,37 +67,33 @@ import org.listenbrainz.shared.ui.components.ErrorState
 import org.listenbrainz.shared.ui.screens.profile.createdforyou.formatDateLegacy
 import org.listenbrainz.shared.ui.theme.ListenBrainzTheme
 import org.listenbrainz.shared.util.PreviewSurface
-import org.listenbrainz.shared.util.RefreshFailureSnackbar
 import org.listenbrainz.shared.util.SHIMMER_ITEM_COUNT
 import org.listenbrainz.shared.util.shareLink
 import org.listenbrainz.shared.util.toResponseError
 import org.listenbrainz.shared.viewmodel.PlaylistDataViewModel
 import org.listenbrainz.shared.viewmodel.UserViewModel
+import org.listenbrainz.shared.ui.components.rememberUserRefreshState
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.paging.LoadStates
+import androidx.paging.PagingData
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.listenbrainz.shared.ui.components.pagedItems
+import org.listenbrainz.shared.ui.components.rememberUnloadedTopPullConsumer
+import org.listenbrainz.shared.util.isLoadingFirstPage
 
 // Lets the last row scroll clear of the create-playlist FAB.
 private val BottomPaddingAboveFab = 88.dp
 
 private sealed interface PlaylistSectionState {
-    data object Loading : PlaylistSectionState
     data object Empty : PlaylistSectionState
     data class Failed(val error: ResponseError?) : PlaylistSectionState
-    class Loaded(
-        val itemCount: Int,
-        val getPlaylist: (index: Int) -> UserPlaylist?,
-        val appendError: ResponseError?,
-    ) : PlaylistSectionState
+    class Paged(val playlists: LazyPagingItems<UserPlaylist>) : PlaylistSectionState
 }
 
 private fun LazyPagingItems<UserPlaylist>.toSectionState(): PlaylistSectionState {
     val refresh = loadState.refresh
     return when {
-        itemCount > 0 -> PlaylistSectionState.Loaded(
-            itemCount = itemCount,
-            getPlaylist = this::get,
-            appendError = (loadState.append as? LoadState.Error)?.toResponseError()
-        )
-
-        refresh is LoadState.Loading -> PlaylistSectionState.Loading
+        isLoadingFirstPage || itemCount > 0 -> PlaylistSectionState.Paged(this)
 
         refresh is LoadState.Error -> PlaylistSectionState.Failed(
             error = refresh.toResponseError()
@@ -119,8 +114,6 @@ fun UserPlaylistScreen(
     val uiState by userViewModel.uiState.collectAsState()
     val userPlaylistsData = userViewModel.userPlaylists.collectAsLazyPagingItems()
     val collabPlaylistsData = userViewModel.collabPlaylists.collectAsLazyPagingItems()
-    RefreshFailureSnackbar(userPlaylistsData)
-    RefreshFailureSnackbar(collabPlaylistsData)
     var currentPlaylistView by rememberSaveable { mutableStateOf(PlaylistView.GRID) }
     var currentPlaylistType by rememberSaveable { mutableStateOf(PlaylistType.USER_PLAYLIST) }
     var isBottomSheetVisible by rememberSaveable { mutableStateOf(false) }
@@ -132,14 +125,21 @@ fun UserPlaylistScreen(
             PlaylistType.COLLABORATIVE -> collabPlaylistsData
         }
 
-    val currentPlaylistsData = playlistsDataOf(currentPlaylistType)
-    // The first load shows shimmer instead, so only a reload of shown items counts as refreshing.
-    val isRefreshing = currentPlaylistsData.loadState.refresh is LoadState.Loading &&
-            currentPlaylistsData.itemCount > 0
+    val playlistsRefresh = rememberUserRefreshState()
+    val isRefreshing = playlistsRefresh.isRefreshing
 
     val pullRefreshState = rememberPullRefreshState(
         refreshing = isRefreshing,
-        onRefresh = { currentPlaylistsData.refresh() }
+        onRefresh = {
+            val playlistType = currentPlaylistType
+            playlistsRefresh.start {
+                val error = when (playlistType) {
+                    PlaylistType.USER_PLAYLIST -> userViewModel.refreshUserPlaylists()
+                    PlaylistType.COLLABORATIVE -> userViewModel.refreshCollabPlaylists()
+                }
+                error?.let { snackbarController.show(it) }
+            }
+        }
     )
 
     UserPlaylistScreenBase(
@@ -256,12 +256,15 @@ private fun UserPlaylistScreenBase(
         PlaylistType.COLLABORATIVE -> collabPlaylists
     }
 
+    val isFirstLoad = currentSection is PlaylistSectionState.Paged &&
+            currentSection.playlists.isLoadingFirstPage
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .pullRefresh(
                 state = pullRefreshState,
-                enabled = currentSection !is PlaylistSectionState.Loading
+                enabled = !isFirstLoad
             )
     ) {
         Column(
@@ -300,9 +303,8 @@ private fun UserPlaylistScreenBase(
                         )
                     }
 
-                    PlaylistSectionState.Loading,
-                    is PlaylistSectionState.Loaded -> PlaylistItems(
-                        sectionState = sectionState,
+                    is PlaylistSectionState.Paged -> PlaylistItems(
+                        playlists = sectionState.playlists,
                         playlistView = currentPlaylistView,
                         contentPadding = contentPadding,
                         canUserEdit = isUserSelf && playlistType == PlaylistType.USER_PLAYLIST,
@@ -310,7 +312,6 @@ private fun UserPlaylistScreenBase(
                         cachedCoverArt = cachedCoverArt,
                         getPlaylistCoverArt = getPlaylistCoverArt,
                         onClickPlaylist = onClickPlaylist,
-                        onRetry = { onRetry(playlistType) },
                         onDropdownItemClick = onDropdownItemClick
                     )
                 }
@@ -346,7 +347,7 @@ private fun UserPlaylistScreenBase(
 
 @Composable
 private fun PlaylistItems(
-    sectionState: PlaylistSectionState,
+    playlists: LazyPagingItems<UserPlaylist>,
     playlistView: PlaylistView,
     contentPadding: PaddingValues,
     canUserEdit: Boolean,
@@ -354,94 +355,85 @@ private fun PlaylistItems(
     cachedCoverArt: (UserPlaylist) -> String?,
     getPlaylistCoverArt: suspend (UserPlaylist) -> String?,
     onClickPlaylist: (UserPlaylist) -> Unit,
-    onRetry: () -> Unit,
     onDropdownItemClick: (PlaylistDropdownItems, UserPlaylist) -> Unit,
 ) {
+    val unloadedTopPullConsumer = rememberUnloadedTopPullConsumer(playlists)
     AnimatedContent(playlistView) { playlistView ->
         when (playlistView) {
             PlaylistView.LIST -> {
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .nestedScroll(unloadedTopPullConsumer),
                     contentPadding = contentPadding,
                     verticalArrangement = Arrangement.spacedBy(ListenBrainzTheme.paddings.lazyListAdjacent)
                 ) {
-                    if (sectionState is PlaylistSectionState.Loaded) {
-                        items(sectionState.itemCount) { index ->
-                            val playlist = sectionState.getPlaylist(index) ?: return@items
-                            PlaylistListViewCard(
-                                modifier = Modifier,
-                                title = playlist.title ?: "",
-                                updatedDate = playlist.updatedDateText(),
-                                onClickCard = { onClickPlaylist(playlist) },
-                                coverArt = rememberPlaylistCoverArt(
-                                    playlist = playlist,
-                                    cachedCoverArt = cachedCoverArt,
-                                    getPlaylistCoverArt = getPlaylistCoverArt
-                                ),
-                                onDropdownClick = {
-                                    onDropdownItemClick(it, playlist)
-                                },
-                                canUserEdit = canUserEdit
+                    pagedItems(
+                        items = playlists,
+                        firstLoadCount = SHIMMER_ITEM_COUNT,
+                        loading = { ShimmerListItem(shimmer) },
+                        failed = { error, onRetry ->
+                            LoadMoreErrorState(
+                                error = error,
+                                onRetry = onRetry
                             )
                         }
-                        sectionState.appendError?.let { appendError ->
-                            item(contentType = "error") {
-                                LoadMoreErrorState(
-                                    error = appendError,
-                                    onRetry = onRetry
-                                )
-                            }
-                        }
-                    } else {
-                        items(SHIMMER_ITEM_COUNT, contentType = { "shimmer" }) {
-                            ShimmerListItem(shimmer)
-                        }
+                    ) { _, playlist ->
+                        PlaylistListViewCard(
+                            modifier = Modifier,
+                            title = playlist.title ?: "",
+                            updatedDate = playlist.updatedDateText(),
+                            onClickCard = { onClickPlaylist(playlist) },
+                            coverArt = rememberPlaylistCoverArt(
+                                playlist = playlist,
+                                cachedCoverArt = cachedCoverArt,
+                                getPlaylistCoverArt = getPlaylistCoverArt
+                            ),
+                            onDropdownClick = {
+                                onDropdownItemClick(it, playlist)
+                            },
+                            canUserEdit = canUserEdit
+                        )
                     }
                 }
             }
 
             PlaylistView.GRID -> {
                 LazyVerticalGrid(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .nestedScroll(unloadedTopPullConsumer),
                     columns = GridCells.Adaptive(150.dp),
                     contentPadding = contentPadding,
                     horizontalArrangement = Arrangement.spacedBy(ListenBrainzTheme.paddings.smallPadding),
                     verticalArrangement = Arrangement.spacedBy(ListenBrainzTheme.paddings.smallPadding)
                 ) {
-                    if (sectionState is PlaylistSectionState.Loaded) {
-                        items(sectionState.itemCount) { index ->
-                            val playlist = sectionState.getPlaylist(index) ?: return@items
-                            PlaylistGridViewCard(
-                                modifier = Modifier,
-                                title = playlist.title ?: "",
-                                updatedDate = playlist.updatedDateText(),
-                                onClickCard = { onClickPlaylist(playlist) },
-                                coverArt = rememberPlaylistCoverArt(
-                                    playlist = playlist,
-                                    cachedCoverArt = cachedCoverArt,
-                                    getPlaylistCoverArt = getPlaylistCoverArt
-                                ),
-                                onDropdownClick = {
-                                    onDropdownItemClick(it, playlist)
-                                },
-                                canUserEdit = canUserEdit
+                    pagedItems(
+                        items = playlists,
+                        firstLoadCount = SHIMMER_ITEM_COUNT,
+                        loading = { ShimmerGridItem(shimmer) },
+                        failed = { error, onRetry ->
+                            LoadMoreErrorState(
+                                error = error,
+                                onRetry = onRetry
                             )
                         }
-                        sectionState.appendError?.let { appendError ->
-                            item(
-                                span = { GridItemSpan(maxLineSpan) },
-                                contentType = "error"
-                            ) {
-                                LoadMoreErrorState(
-                                    error = appendError,
-                                    onRetry = onRetry
-                                )
-                            }
-                        }
-                    } else {
-                        items(SHIMMER_ITEM_COUNT, contentType = { "shimmer" }) {
-                            ShimmerGridItem(shimmer)
-                        }
+                    ) { _, playlist ->
+                        PlaylistGridViewCard(
+                            modifier = Modifier,
+                            title = playlist.title ?: "",
+                            updatedDate = playlist.updatedDateText(),
+                            onClickCard = { onClickPlaylist(playlist) },
+                            coverArt = rememberPlaylistCoverArt(
+                                playlist = playlist,
+                                cachedCoverArt = cachedCoverArt,
+                                getPlaylistCoverArt = getPlaylistCoverArt
+                            ),
+                            onDropdownClick = {
+                                onDropdownItemClick(it, playlist)
+                            },
+                            canUserEdit = canUserEdit
+                        )
                     }
                 }
             }
@@ -722,11 +714,26 @@ private fun UserPlaylistScreenPreview(
     }
 }
 
+@Composable
+private fun rememberPreviewPlaylists(pagingData: PagingData<UserPlaylist>): LazyPagingItems<UserPlaylist> =
+    remember { MutableStateFlow(pagingData) }.collectAsLazyPagingItems()
+
+private val previewPlaylists = PagingData.from(
+    (0 until 20).map { index -> UserPlaylist(title = "Playlist $index") }
+)
+
 @PreviewLightDark
 @Composable
 private fun UserPlaylistScreenLoadingPreview() {
+    val firstLoad = PagingData.empty<UserPlaylist>(
+        sourceLoadStates = LoadStates(
+            refresh = LoadState.Loading,
+            prepend = LoadState.NotLoading(endOfPaginationReached = false),
+            append = LoadState.NotLoading(endOfPaginationReached = false)
+        )
+    )
     UserPlaylistScreenPreview(
-        userPlaylists = PlaylistSectionState.Loading
+        userPlaylists = PlaylistSectionState.Paged(rememberPreviewPlaylists(firstLoad))
     )
 }
 
@@ -742,13 +749,7 @@ private fun UserPlaylistScreenEmptyPreview() {
 @Composable
 private fun UserPlaylistScreenSuccessPreview() {
     UserPlaylistScreenPreview(
-        userPlaylists = PlaylistSectionState.Loaded(
-            itemCount = 20,
-            getPlaylist = { index ->
-                UserPlaylist(title = "Playlist $index")
-            },
-            appendError = null
-        )
+        userPlaylists = PlaylistSectionState.Paged(rememberPreviewPlaylists(previewPlaylists))
     )
 }
 
@@ -756,13 +757,7 @@ private fun UserPlaylistScreenSuccessPreview() {
 @Composable
 private fun UserPlaylistScreenSuccessListPreview() {
     UserPlaylistScreenPreview(
-        userPlaylists = PlaylistSectionState.Loaded(
-            itemCount = 20,
-            getPlaylist = { index ->
-                UserPlaylist(title = "Playlist $index")
-            },
-            appendError = null
-        ),
+        userPlaylists = PlaylistSectionState.Paged(rememberPreviewPlaylists(previewPlaylists)),
         currentPlaylistView = PlaylistView.LIST
     )
 }
