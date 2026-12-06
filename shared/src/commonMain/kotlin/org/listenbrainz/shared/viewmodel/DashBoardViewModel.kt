@@ -6,10 +6,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import org.listenbrainz.shared.util.Constants
 import kotlinx.coroutines.launch
 import org.listenbrainz.shared.repository.AppPreferences
+import org.listenbrainz.shared.repository.listens.ListensRepository
 import org.listenbrainz.shared.repository.remoteplayer.RemotePlaybackHandler
 import org.listenbrainz.shared.util.Log
 import org.listenbrainz.shared.model.AppNavigationItem
@@ -31,6 +33,7 @@ class DashBoardViewModel(
     private val remotePlaybackHandler: RemotePlaybackHandler,
     private val logSubmitter: LogSubmitter,
     private val permissionManager: PermissionManager,
+    private val listensRepository: ListensRepository,
     private val logger: Log = Log
 ) : ViewModel() {
 
@@ -47,7 +50,9 @@ class DashBoardViewModel(
                 .missing(permissionManager.permissionsFor(PermissionScope.ONBOARDING))
                 .isNotEmpty()
         )
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    }
+        .onStart { revalidateLogin() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val usernameFlow = appPreferences.username.getFlow()
 
@@ -101,6 +106,21 @@ class DashBoardViewModel(
     private fun setOnboardingCompleted(completed: Boolean) {
         viewModelScope.launch {
             appPreferences.onboardingCompleted.set(completed)
+        }
+    }
+
+    // Only a definite "invalid" logs out, so being offline or a server outage at launch keeps the login.
+    private fun revalidateLogin() {
+        viewModelScope.launch {
+            val token = appPreferences.lbAccessToken.get()
+            if (token.isEmpty())
+                return@launch
+
+            val validation = listensRepository.validateToken(token)
+            if (validation.isSuccess && validation.data?.valid == false) {
+                logger.w("Stored token is no longer valid, logging out")
+                appPreferences.logoutUser()
+            }
         }
     }
 

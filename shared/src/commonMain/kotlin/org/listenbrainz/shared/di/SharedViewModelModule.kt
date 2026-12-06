@@ -20,7 +20,7 @@ import org.listenbrainz.shared.viewmodel.UserViewModel
 import org.listenbrainz.shared.viewmodel.SocialViewModel
 
 val sharedViewModelModule = module {
-    viewModel { DashBoardViewModel(get(), get(), get(), get()) }
+    viewModel { DashBoardViewModel(get(), get(), get(), get(), get()) }
     viewModel { SettingsViewModel(get(),get()) }
     viewModel { NewsListViewModel(get(),get(named(IO_DISPATCHER))) }
     viewModel { FeaturesViewModel(get()) }
