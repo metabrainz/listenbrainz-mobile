@@ -30,19 +30,19 @@ import org.listenbrainz.shared.model.PermissionStatus
 import org.listenbrainz.shared.permission.AndroidPermission
 import org.listenbrainz.shared.permission.PermissionManager
 import org.listenbrainz.shared.repository.AppPreferences
-import org.listenbrainz.shared.viewmodel.ListensViewModel
+import org.listenbrainz.shared.viewmodel.ListenSubmissionSettingsViewModel
 
 /** The Settings section for submitting listens from other apps' notifications. */
 @Composable
 fun ListenSubmissionSettings(
     appPreferences: AppPreferences = koinInject(),
-    listensViewModel: ListensViewModel = koinViewModel(),
+    viewModel: ListenSubmissionSettingsViewModel = koinViewModel(),
     permissionManager: PermissionManager = koinInject()
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showBlacklist by remember { mutableStateOf(false) }
-    val preferencesUiState by listensViewModel.preferencesUiState.collectAsState()
+    val preferencesUiState by viewModel.uiState.collectAsState()
     val permissions by permissionManager.statuses.collectAsState()
     // Absent means not on this OS version, or not loaded yet: the row stays hidden
     val batteryOptimizationStatus = permissions[AndroidPermission.BATTERY_OPTIMIZATION]
@@ -153,10 +153,9 @@ fun ListenSubmissionSettings(
     if (showBlacklist) {
         ListeningAppsList(
             preferencesUiState = preferencesUiState,
-            fetchLinkedServices = listensViewModel::fetchLinkedServices,
-            getPackageIcon = listensViewModel::getPackageIcon,
-            getPackageLabel = listensViewModel::getPackageLabel,
-            setWhitelist = listensViewModel::setWhitelist,
+            getPackageIcon = viewModel::getPackageIcon,
+            getPackageLabel = viewModel::getPackageLabel,
+            setWhitelist = viewModel::setWhitelist,
         ) { showBlacklist = false }
     }
 }

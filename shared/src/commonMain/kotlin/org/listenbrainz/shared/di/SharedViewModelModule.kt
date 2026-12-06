@@ -12,7 +12,7 @@ import org.listenbrainz.shared.viewmodel.ArtistViewModel
 import org.listenbrainz.shared.viewmodel.FeedViewModel
 import org.listenbrainz.shared.viewmodel.LoginViewModel
 import org.listenbrainz.shared.viewmodel.ListeningNowViewModel
-import org.listenbrainz.shared.viewmodel.ListensViewModel
+import org.listenbrainz.shared.viewmodel.ListenSubmissionSettingsViewModel
 import org.listenbrainz.shared.viewmodel.PlaylistDataViewModel
 import org.listenbrainz.shared.viewmodel.SearchViewModel
 import org.listenbrainz.shared.viewmodel.SettingsViewModel
@@ -26,7 +26,13 @@ val sharedViewModelModule = module {
     viewModel { FeaturesViewModel(get()) }
     viewModel { ArtistViewModel(get(),get(named(IO_DISPATCHER))) }
     viewModel { AlbumViewModel(get(),get(named(IO_DISPATCHER))) }
-    viewModel { ListensViewModel(get(),get(),get(),get(),get(named(DEFAULT_DISPATCHER))) }
+    viewModel {
+        ListenSubmissionSettingsViewModel(
+            repository = get(),
+            appPreferences = get(),
+            ioDispatcher = get(named(IO_DISPATCHER))
+        )
+    }
     viewModel { ListeningNowViewModel(get(),get(),get(),get(named(IO_DISPATCHER))) }
     viewModel {
         PlaylistDataViewModel(

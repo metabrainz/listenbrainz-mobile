@@ -29,7 +29,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -49,17 +48,12 @@ import org.listenbrainz.shared.util.Constants.SPOTIFY_PACKAGE_NAME
 @Composable
 fun ListeningAppsList(
     preferencesUiState: PreferencesUiState,
-    fetchLinkedServices: () -> Unit,
     getPackageIcon: (String) -> Any?,
     getPackageLabel: (String) -> String,
     setWhitelist: (List<String>) -> Unit,
     onDismiss: () -> Unit
 ){
 
-    LaunchedEffect(Unit){
-        fetchLinkedServices()
-    }
-    
     AlertDialog(
         onDismissRequest = onDismiss,
         backgroundColor = MaterialTheme.colorScheme.background,
@@ -178,7 +172,6 @@ fun ListeningAppsList(
 fun ListeningAppsListPreview(){
     ListeningAppsList(
         PreferencesUiState(),
-        {},
         {
             object : Drawable() {
                 override fun draw(canvas: Canvas) {
