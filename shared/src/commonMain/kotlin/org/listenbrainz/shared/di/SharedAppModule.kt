@@ -8,8 +8,10 @@ import org.listenbrainz.shared.repository.remoteplayer.RemotePlaybackHandler
 import org.listenbrainz.shared.service.YouTubeApiService
 import org.listenbrainz.shared.provideLogSubmitter
 import org.listenbrainz.shared.provideLogger
+import org.listenbrainz.shared.provideLowMemorySignal
 import org.listenbrainz.shared.util.BuildInfo
 import org.listenbrainz.shared.util.LogSubmitter
+import org.listenbrainz.shared.util.LowMemorySignal
 import org.listenbrainz.shared.provideSharedNotificationManager
 import org.listenbrainz.shared.util.PlatformNotificationManager
 
@@ -32,5 +34,9 @@ val platformModule = module {
 
     single<PermissionManager> {
         providePermissionManager(get())
+    }
+
+    single<LowMemorySignal> {
+        provideLowMemorySignal()
     }
 }

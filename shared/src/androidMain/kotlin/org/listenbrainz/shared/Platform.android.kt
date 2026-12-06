@@ -17,6 +17,8 @@ import org.listenbrainz.shared.util.AndroidFileLogWriter
 import org.listenbrainz.shared.util.AndroidLogSubmitter
 import org.listenbrainz.shared.util.BuildInfo
 import org.listenbrainz.shared.util.LogSubmitter
+import org.listenbrainz.shared.util.AndroidLowMemorySignal
+import org.listenbrainz.shared.util.LowMemorySignal
 import java.io.File
 import org.listenbrainz.shared.repository.listens.AndroidListensRepositoryImpl
 import org.listenbrainz.shared.repository.listens.ListensRepository
@@ -89,4 +91,8 @@ actual fun provideSharedNotificationManager(): PlatformNotificationManager {
 
 actual fun providePermissionManager(appPreferences: AppPreferences): PermissionManager {
     return AndroidPermissionManager(appPreferences = appPreferences)
+}
+
+actual fun provideLowMemorySignal(): LowMemorySignal {
+    return AndroidLowMemorySignal(applicationContext)
 }

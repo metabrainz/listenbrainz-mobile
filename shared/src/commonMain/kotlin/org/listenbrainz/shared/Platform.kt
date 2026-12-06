@@ -9,6 +9,7 @@ import org.listenbrainz.shared.permission.PermissionManager
 import org.listenbrainz.shared.repository.AppPreferences
 import org.listenbrainz.shared.util.BuildInfo
 import org.listenbrainz.shared.util.LogSubmitter
+import org.listenbrainz.shared.util.LowMemorySignal
 import org.listenbrainz.shared.repository.listens.ListensRepository
 import org.listenbrainz.shared.repository.remoteplayer.RemotePlaybackHandler
 import org.listenbrainz.shared.service.ListensService
@@ -44,3 +45,5 @@ expect fun getListensSubmissionDatabase(): RoomDatabase.Builder<ListensSubmissio
 expect fun provideSharedNotificationManager(): PlatformNotificationManager
 
 expect fun providePermissionManager(appPreferences: AppPreferences): PermissionManager
+
+expect fun provideLowMemorySignal(): LowMemorySignal

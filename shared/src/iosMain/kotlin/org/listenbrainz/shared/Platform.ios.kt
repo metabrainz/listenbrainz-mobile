@@ -17,6 +17,8 @@ import org.listenbrainz.shared.util.BuildInfo
 import org.listenbrainz.shared.util.IosFileLogWriter
 import org.listenbrainz.shared.util.IosLogSubmitter
 import org.listenbrainz.shared.util.LogSubmitter
+import org.listenbrainz.shared.util.IosLowMemorySignal
+import org.listenbrainz.shared.util.LowMemorySignal
 import org.listenbrainz.shared.util.iosLogDirectory
 import platform.Foundation.NSDocumentDirectory
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
@@ -107,4 +109,8 @@ actual fun provideSharedNotificationManager(): PlatformNotificationManager {
 
 actual fun providePermissionManager(appPreferences: AppPreferences): PermissionManager {
     return IosPermissionManager()
+}
+
+actual fun provideLowMemorySignal(): LowMemorySignal {
+    return IosLowMemorySignal()
 }
