@@ -6,6 +6,7 @@ import androidx.compose.ui.tooling.preview.AndroidUiModes.UI_MODE_NIGHT_YES
 import androidx.savedstate.SavedState
 import androidx.savedstate.read
 import androidx.savedstate.savedState
+import kotlinx.serialization.json.Json
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
@@ -189,6 +190,15 @@ fun FeedScreen(
     )
 
     val dialogsState = rememberDialogsState()
+    val openPersonalRecommendationDialog: (FeedEvent) -> Unit = { event ->
+        dialogsState.activateDialog(Dialog.PERSONAL_RECOMMENDATION, feedDialogBundle(event))
+    }
+    val openReviewDialog: (FeedEvent) -> Unit = { event ->
+        dialogsState.activateDialog(Dialog.REVIEW, feedDialogBundle(event))
+    }
+    val openPinDialog: (FeedEvent) -> Unit = { event ->
+        dialogsState.activateDialog(Dialog.PIN, feedDialogBundle(event))
+    }
 
     val pullRefreshState = rememberPullRefreshState(
         refreshing = isRefreshing,
@@ -244,24 +254,9 @@ fun FeedScreen(
                         headerBarHeight = headerBarHeightDp,
                         onDeleteOrHide = callbacks.onDeleteOrHide,
                         recommendTrack = callbacks.onRecommend,
-                        personallyRecommendTrack = { index ->
-                            dialogsState.activateDialog(
-                                Dialog.PERSONAL_RECOMMENDATION,
-                                FeedDialogBundleKeys.feedDialogBundle(0, index),
-                            )
-                        },
-                        review = { index ->
-                            dialogsState.activateDialog(
-                                Dialog.REVIEW,
-                                FeedDialogBundleKeys.feedDialogBundle(0, index)
-                            )
-                        },
-                        pin = { index ->
-                            dialogsState.activateDialog(
-                                Dialog.PIN,
-                                FeedDialogBundleKeys.feedDialogBundle(0, index)
-                            )
-                        },
+                        personallyRecommendTrack = openPersonalRecommendationDialog,
+                        review = openReviewDialog,
+                        pin = openPinDialog,
                         onPlay = callbacks.onPlay,
                         goToUserPage = callbacks.goToUserPage,
                         goToArtistPage = callbacks.goToArtistPage,
@@ -273,24 +268,9 @@ fun FeedScreen(
                         headerBarHeight = headerBarHeightDp,
                         pagingData = followListensPagingData,
                         recommendTrack = callbacks.onRecommend,
-                        personallyRecommendTrack = { index ->
-                            dialogsState.activateDialog(
-                                Dialog.PERSONAL_RECOMMENDATION,
-                                FeedDialogBundleKeys.feedDialogBundle(1, index)
-                            )
-                        },
-                        review = { index ->
-                            dialogsState.activateDialog(
-                                Dialog.REVIEW,
-                                FeedDialogBundleKeys.feedDialogBundle(1, index)
-                            )
-                        },
-                        pin = { index ->
-                            dialogsState.activateDialog(
-                                Dialog.PIN,
-                                FeedDialogBundleKeys.feedDialogBundle(1, index)
-                            )
-                        },
+                        personallyRecommendTrack = openPersonalRecommendationDialog,
+                        review = openReviewDialog,
+                        pin = openPinDialog,
                         onPlay = callbacks.onPlay,
                         goToArtistPage = callbacks.goToArtistPage,
                         shimmerInstance = shimmerInstance
@@ -301,24 +281,9 @@ fun FeedScreen(
                         headerBarHeight = headerBarHeightDp,
                         pagingData = similarListensPagingData,
                         recommendTrack = callbacks.onRecommend,
-                        personallyRecommendTrack = { index ->
-                            dialogsState.activateDialog(
-                                Dialog.PERSONAL_RECOMMENDATION,
-                                FeedDialogBundleKeys.feedDialogBundle(2, index)
-                            )
-                        },
-                        review = { index ->
-                            dialogsState.activateDialog(
-                                Dialog.REVIEW,
-                                FeedDialogBundleKeys.feedDialogBundle(2, index)
-                            )
-                        },
-                        pin = { index ->
-                            dialogsState.activateDialog(
-                                Dialog.PIN,
-                                FeedDialogBundleKeys.feedDialogBundle(2, index)
-                            )
-                        },
+                        personallyRecommendTrack = openPersonalRecommendationDialog,
+                        review = openReviewDialog,
+                        pin = openPinDialog,
                         onPlay = callbacks.onPlay,
                         goToArtistPage = callbacks.goToArtistPage,
                         shimmerInstance = shimmerInstance
@@ -375,13 +340,8 @@ fun FeedScreen(
             dialogsState.deactivateDialog()
         },
         currentDialog = dialogsState.currentDialog,
-        currentEventIndex = dialogsState.metadata?.read { getIntOrNull(FeedDialogBundleKeys.EVENT_INDEX.name) ?: 0 },
-        pagingSource = remember(dialogsState.metadata) {
-            when (dialogsState.metadata?.read { getIntOrNull(FeedDialogBundleKeys.PAGE.name) ?: 0 }) {
-                0 -> myFeedPagingData
-                1 -> followListensPagingData
-                else -> similarListensPagingData
-            }
+        event = remember(dialogsState.metadata) {
+            dialogsState.metadata?.feedDialogEvent()
         },
         callbacks = callbacks,
     )
@@ -392,34 +352,37 @@ fun FeedScreen(
 private fun Dialogs(
     deactivateDialog: () -> Unit,
     currentDialog: Dialog,
-    currentEventIndex: Int?,
-    pagingSource: LazyPagingItems<FeedUiEventItem>,
+    event: FeedEvent?,
     callbacks: FeedCallbacks
 ) {
+    // Held by the dialog itself: the row it was opened from can be released while the dialog is open.
+    if (event == null) {
+        return
+    }
     when (currentDialog) {
         Dialog.NONE -> Unit
         Dialog.PIN -> {
-            val metadata = pagingSource[currentEventIndex!!]?.event?.metadata
+            val metadata = event.metadata
             PinDialog(
                 trackName = metadata?.trackMetadata?.trackName
                     ?: metadata?.entityName ?: return,
                 artistName = metadata?.trackMetadata?.artistName ?: return,
                 onDismiss = deactivateDialog,
                 onSubmit = { blurbContent ->
-                    callbacks.onPin(pagingSource[currentEventIndex]?.event!!, blurbContent)
+                    callbacks.onPin(event, blurbContent)
                 }
             )
         }
 
         Dialog.PERSONAL_RECOMMENDATION -> {
-            val metadata = pagingSource[currentEventIndex!!]?.event?.metadata
+            val metadata = event.metadata
             PersonalRecommendationDialog(
                 trackName = metadata?.trackMetadata?.trackName
                     ?: metadata?.entityName ?: return,
                 onDismiss = deactivateDialog,
                 onSubmit = { users, blurbContent ->
                     callbacks.onPersonallyRecommend(
-                        pagingSource[currentEventIndex]?.event!!,
+                        event,
                         users,
                         blurbContent
                     )
@@ -428,7 +391,7 @@ private fun Dialogs(
         }
 
         Dialog.REVIEW -> {
-            val metadata = pagingSource[currentEventIndex!!]?.event?.metadata
+            val metadata = event.metadata
             if (metadata != null) {
                 ReviewDialog(
                     trackName = metadata.trackMetadata?.trackName
@@ -441,7 +404,7 @@ private fun Dialogs(
                     isCritiqueBrainzLinked = callbacks.isCritiqueBrainzLinked,
                     onSubmit = { type, blurbContent, rating, locale ->
                         callbacks.onReview(
-                            pagingSource[currentEventIndex]?.event!!,
+                            event,
                             type,
                             blurbContent,
                             rating,
@@ -462,9 +425,9 @@ private fun MyFeed(
     headerBarHeight: Dp,
     onDeleteOrHide: (event: FeedEvent, eventType: FeedEventType, parentUser: String) -> Unit,
     recommendTrack: (event: FeedEvent) -> Unit,
-    personallyRecommendTrack: (index: Int) -> Unit,
-    review: (index: Int) -> Unit,
-    pin: (index: Int) -> Unit,
+    personallyRecommendTrack: (event: FeedEvent) -> Unit,
+    review: (event: FeedEvent) -> Unit,
+    pin: (event: FeedEvent) -> Unit,
     onPlay: (FeedEvent) -> Unit,
     goToUserPage: (String) -> Unit,
     goToArtistPage: (String) -> Unit,
@@ -514,15 +477,15 @@ private fun MyFeed(
                                 dropdownItemIndex.value = null
                             },
                             onPersonallyRecommend = {
-                                personallyRecommendTrack(index)
+                                personallyRecommendTrack(event)
                                 dropdownItemIndex.value = null
                             },
                             onReview = {
-                                review(index)
+                                review(event)
                                 dropdownItemIndex.value = null
                             },
                             onPin = {
-                                pin(index)
+                                pin(event)
                                 dropdownItemIndex.value = null
                             },
                             onOpenInMusicBrainz = {
@@ -558,9 +521,9 @@ fun FollowListens(
     headerBarHeight: Dp,
     pagingData: LazyPagingItems<FeedUiEventItem>,
     recommendTrack: (event: FeedEvent) -> Unit,
-    personallyRecommendTrack: (index: Int) -> Unit,
-    review: (index: Int) -> Unit,
-    pin: (index: Int) -> Unit,
+    personallyRecommendTrack: (event: FeedEvent) -> Unit,
+    review: (event: FeedEvent) -> Unit,
+    pin: (event: FeedEvent) -> Unit,
     onPlay: (FeedEvent) -> Unit,
     uriHandler: UriHandler = LocalUriHandler.current,
     shimmerInstance: Shimmer,
@@ -622,15 +585,15 @@ fun FollowListens(
                                     dropdownItemIndex.value = null
                                 },
                                 onPersonallyRecommend = {
-                                    personallyRecommendTrack(index)
+                                    personallyRecommendTrack(event)
                                     dropdownItemIndex.value = null
                                 },
                                 onReview = {
-                                    review(index)
+                                    review(event)
                                     dropdownItemIndex.value = null
                                 },
                                 onPin = {
-                                    pin(index)
+                                    pin(event)
                                     dropdownItemIndex.value = null
                                 },
                                 onOpenInMusicBrainz = {
@@ -675,9 +638,9 @@ fun SimilarListens(
     headerBarHeight: Dp,
     pagingData: LazyPagingItems<FeedUiEventItem>,
     recommendTrack: (event: FeedEvent) -> Unit,
-    personallyRecommendTrack: (index: Int) -> Unit,
-    review: (index: Int) -> Unit,
-    pin: (index: Int) -> Unit,
+    personallyRecommendTrack: (event: FeedEvent) -> Unit,
+    review: (event: FeedEvent) -> Unit,
+    pin: (event: FeedEvent) -> Unit,
     onPlay: (FeedEvent) -> Unit,
     uriHandler: UriHandler = LocalUriHandler.current,
     shimmerInstance: Shimmer,
@@ -740,15 +703,15 @@ fun SimilarListens(
                                     dropdownItemIndex.value = null
                                 },
                                 onPersonallyRecommend = {
-                                    personallyRecommendTrack(index)
+                                    personallyRecommendTrack(event)
                                     dropdownItemIndex.value = null
                                 },
                                 onReview = {
-                                    review(index)
+                                    review(event)
                                     dropdownItemIndex.value = null
                                 },
                                 onPin = {
-                                    pin(index)
+                                    pin(event)
                                     dropdownItemIndex.value = null
                                 },
                                 onOpenInMusicBrainz = {
@@ -1057,19 +1020,15 @@ private fun PagerRearLoadingIndicator(pagingData: LazyPagingItems<FeedUiEventIte
 }
 
 
-private enum class FeedDialogBundleKeys {
-    PAGE,
-    EVENT_INDEX;
+private const val FEED_DIALOG_EVENT_KEY = "event"
 
-    companion object {
-        fun feedDialogBundle(page: Int, eventIndex: Int): SavedState {
-            return savedState {
-                putInt(PAGE.name, page)
-                putInt(EVENT_INDEX.name, eventIndex)
-            }
-        }
-    }
+private fun feedDialogBundle(event: FeedEvent): SavedState = savedState {
+    putString(FEED_DIALOG_EVENT_KEY, Json.encodeToString(event))
 }
+
+private fun SavedState.feedDialogEvent(): FeedEvent? = read {
+    getStringOrNull(FEED_DIALOG_EVENT_KEY)
+}?.let { Json.decodeFromString<FeedEvent>(it) }
 
 
 @Preview(uiMode = UI_MODE_NIGHT_NO)
