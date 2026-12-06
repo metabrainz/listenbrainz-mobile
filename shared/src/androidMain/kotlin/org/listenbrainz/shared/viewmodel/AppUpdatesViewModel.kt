@@ -13,7 +13,6 @@ import androidx.lifecycle.application
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -26,6 +25,10 @@ import org.listenbrainz.shared.repository.AppPreferences
 import org.listenbrainz.shared.util.Constants
 import org.listenbrainz.shared.util.AndroidUtils.isNewerVersion
 import java.io.File
+import android.content.Context
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.stateIn
 
 class AppUpdatesViewModel(
     private val appPreferences: AppPreferences,
@@ -38,7 +41,13 @@ class AppUpdatesViewModel(
     }
 
     private val _uiState = MutableStateFlow(AppUpdatesUiState())
-    val uiState: StateFlow<AppUpdatesUiState> = _uiState.asStateFlow()
+    val uiState: StateFlow<AppUpdatesUiState> = _uiState
+        .onStart { recordLaunchAndFetchUpdates() }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Lazily,
+            initialValue = AppUpdatesUiState()
+        )
 
     init {
         checkInstallSource()
@@ -60,7 +69,7 @@ class AppUpdatesViewModel(
         }
     }
 
-    fun checkForUpdatesDuringLaunch(activity: ComponentActivity) {
+    private fun recordLaunchAndFetchUpdates() {
         viewModelScope.launch {
             incrementLaunchCount()
             val lastVersionCheckLaunchCount = appPreferences.lastVersionCheckLaunchCount.get()
@@ -86,7 +95,7 @@ class AppUpdatesViewModel(
 
             if (shouldCheckForUpdates && shouldPromptAgain) {
                 checkForGithubUpdates()
-                checkPlayStoreUpdate(activity)
+                checkPlayStoreUpdate(getApplication())
             } else {
                 Log.d(
                     TAG,
@@ -121,19 +130,19 @@ class AppUpdatesViewModel(
                             Log.d(TAG, "Download was completed with URI: $uri")
                             //Two situations are possible here:
                             // 1. App update was installed successfully, do the cleanup if not done already
-                            if (uri != null && (getFileNameFromUri(uri) == uiState.value.latestRelease?.tagName ||
-                                        getFileNameFromUri(uri) == uiState.value.latestStableRelease?.tagName)
+                            if (uri != null && (getFileNameFromUri(uri) == _uiState.value.latestRelease?.tagName ||
+                                        getFileNameFromUri(uri) == _uiState.value.latestStableRelease?.tagName)
                                 && !isNewerVersion(currentVersion, getFileNameFromUri(uri))
                             ) {
                                 cleanUpAPKAfterInstall(uri)
                             }
                             //2. Download completed but user didn't install the update, but will have to check if the downloaded apk is still the latest one
-                            else if (uri != null && (getFileNameFromUri(uri) == uiState.value.latestRelease?.tagName ||
-                                        getFileNameFromUri(uri) == uiState.value.latestStableRelease?.tagName)
+                            else if (uri != null && (getFileNameFromUri(uri) == _uiState.value.latestRelease?.tagName ||
+                                        getFileNameFromUri(uri) == _uiState.value.latestStableRelease?.tagName)
                             ) {
                                 // Check if the downloaded APK matches the latest release
-                                val latestRelease = uiState.value.latestRelease
-                                val latestStableRelease = uiState.value.latestStableRelease
+                                val latestRelease = _uiState.value.latestRelease
+                                val latestStableRelease = _uiState.value.latestStableRelease
                                 val downloadedFileName = getFileNameFromUri(uri)
                                 if (downloadedFileName == latestRelease?.tagName || downloadedFileName == latestStableRelease?.tagName) {
                                     // The downloaded APK is still the latest one, show the install dialog
@@ -479,7 +488,7 @@ class AppUpdatesViewModel(
 
     // Play Store update methods
     fun checkPlayStoreUpdate(
-        activity: ComponentActivity,
+        context: Context,
         onResult: suspend (Boolean) -> Unit = {}
     ) {
         viewModelScope.launch {
@@ -492,7 +501,7 @@ class AppUpdatesViewModel(
                 onResult(false)
                 return@launch
             }
-            val isUpdateAvailable = appUpdatesRepository.checkPlayStoreUpdate(activity)
+            val isUpdateAvailable = appUpdatesRepository.checkPlayStoreUpdate(context)
             _uiState.update {
                 it.copy(
                     isLoading = false,

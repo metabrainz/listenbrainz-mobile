@@ -122,7 +122,7 @@ class AppPreferencesImpl(private val context: PlatformContext) : AppPreferences 
 
     // Preferences Implementation
     private fun <T> mapData(transform: suspend (Preferences) -> T) = flow {
-        emitAll(datastore().map(transform))
+        emitAll(datastore().map(transform).distinctUntilChanged())
     }
 
     override val requestedPermissionsList: DataStorePreference<List<String>>

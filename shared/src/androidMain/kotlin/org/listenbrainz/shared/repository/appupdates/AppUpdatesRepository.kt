@@ -33,7 +33,7 @@ interface AppUpdatesRepository {
         onDownloadError: (String) -> Unit
     )
 
-    suspend fun checkPlayStoreUpdate(activity: ComponentActivity): Boolean
+    suspend fun checkPlayStoreUpdate(context: Context): Boolean
 
     suspend fun startPlayStoreFlexibleUpdate(
         activity: ComponentActivity,

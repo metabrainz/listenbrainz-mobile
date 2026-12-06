@@ -116,10 +116,10 @@ class AppUpdatesRepositoryImpl(
         )
     }
 
-    override suspend fun checkPlayStoreUpdate(activity: ComponentActivity): Boolean =
+    override suspend fun checkPlayStoreUpdate(context: Context): Boolean =
         withContext(ioDispatcher) {
             try {
-                val appUpdateManager = AppUpdateManagerFactory.create(activity)
+                val appUpdateManager = AppUpdateManagerFactory.create(context)
                 suspendCancellableCoroutine { continuation ->
                     appUpdateManager.appUpdateInfo.addOnSuccessListener { appUpdateInfo ->
                         val isUpdateAvailable = appUpdateInfo.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE

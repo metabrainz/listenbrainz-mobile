@@ -35,7 +35,6 @@ class MainActivity : ComponentActivity() {
 
         setUiMode()
         listeningAppsViewModel.updateListeningApps()
-        appUpdatesViewModel.checkForUpdatesDuringLaunch(this)
         setContent {
             ListenBrainzApp()
         }
