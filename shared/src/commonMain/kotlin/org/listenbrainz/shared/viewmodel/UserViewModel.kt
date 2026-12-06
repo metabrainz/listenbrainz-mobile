@@ -305,11 +305,16 @@ class UserViewModel(
             return
         }
         val listenCount = listenCountResult.data?.payload?.count
+        val currentUsername = appPreferences.username.get()
+        val isSelf = username == currentUsername
         val followers = socialRepository.getFollowers(username).data?.followers
-        val currentUserFollowing =
-            socialRepository.getFollowing(appPreferences.username.get()).data?.following
+        val currentUserFollowing = socialRepository.getFollowing(currentUsername).data?.following
         val followersCount = followers?.size
-        val following = socialRepository.getFollowing(username).data?.following
+        val following = if (isSelf) {
+            currentUserFollowing
+        } else {
+            socialRepository.getFollowing(username).data?.following
+        }
         val currentUserFollowingSet = currentUserFollowing?.toSet() ?: emptySet()
         val followersState = followers.orEmpty().map { user ->
             user to currentUserFollowingSet.contains(user)
@@ -320,13 +325,20 @@ class UserViewModel(
         val followingCount = following?.size
         val similarUsers = socialRepository.getSimilarUsers(username).data?.payload
         val currentPins = userRepository.fetchUserCurrentPins(username).data?.pinnedRecording
-        val compatibility = if (username != appPreferences.username.get())
+        // Compatibility and shared artists only show on someone else's profile.
+        val compatibility = if (isSelf) {
+            0f
+        } else {
             userRepository.fetchUserSimilarity(
-                appPreferences.username.get(),
+                currentUsername,
                 username
             ).data?.userSimilarity?.similarity
-        else 0f
-        val similarArtists = getSimilarArtists(username)
+        }
+        val similarArtists = if (isSelf) {
+            emptyList()
+        } else {
+            getSimilarArtists(username)
+        }
         val isFollowing = currentUserFollowingSet.contains(username)
         val listensTabState = ListensTabUiState(
             isLoading = false,
