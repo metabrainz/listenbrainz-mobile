@@ -72,14 +72,40 @@ import org.listenbrainz.shared.ui.theme.ListenBrainzTheme
 import org.listenbrainz.shared.ui.theme.lb_orange
 import org.listenbrainz.shared.ui.theme.lb_purple
 import org.listenbrainz.shared.ui.theme.lb_purple_night
-import org.listenbrainz.shared.viewmodel.PlaylistDataViewModel
+import org.listenbrainz.shared.viewmodel.PlaylistEditorViewModel
+import org.koin.core.parameter.parametersOf
+import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
+import org.listenbrainz.shared.model.playlist.PlaylistData
+
+@Composable
+fun CreateEditPlaylistScreen(
+    isVisible: Boolean,
+    mbid: String?,
+    playlist: PlaylistData? = null,
+    onSaved: () -> Unit = {},
+    onDismiss: () -> Unit
+) {
+    if (isVisible) {
+        // Scoped to the open sheet, so each opening starts from the saved playlist rather than past edits.
+        val sheetViewModelStoreOwner = rememberViewModelStoreOwner()
+        val viewModel = koinViewModel<PlaylistEditorViewModel>(
+            viewModelStoreOwner = sheetViewModelStoreOwner
+        ) {
+            parametersOf(mbid, playlist)
+        }
+        PlaylistEditorSheet(
+            viewModel = viewModel,
+            onSaved = onSaved,
+            onDismiss = onDismiss
+        )
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CreateEditPlaylistScreen(
-    viewModel: PlaylistDataViewModel = koinViewModel(),
-    isVisible: Boolean,
-    mbid: String?,
+private fun PlaylistEditorSheet(
+    viewModel: PlaylistEditorViewModel,
+    onSaved: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -92,85 +118,79 @@ fun CreateEditPlaylistScreen(
         }
     }
 
-    LaunchedEffect(uiState.createEditScreenUIState.isSearching) {
+    LaunchedEffect(uiState.isSearching) {
         sheetState.expand()
     }
 
-    if (isVisible) {
-        viewModel.RegisterSnackbars()
-        LaunchedEffect(Unit) {
-            viewModel.getInitialDataInCreatePlaylistScreen(mbid)
-        }
-        Box(
-            modifier = Modifier.fillMaxSize()
+    viewModel.RegisterSnackbars()
+    Box(
+        modifier = Modifier.fillMaxSize()
+    ) {
+        ModalBottomSheet(
+            modifier = Modifier.statusBarsPadding(),
+            onDismissRequest = dismissWithAnimation,
+            sheetState = sheetState
         ) {
-            ModalBottomSheet(
-                modifier = Modifier.statusBarsPadding(),
-                onDismissRequest = dismissWithAnimation,
-                sheetState = sheetState
-            ) {
-                Box {
-                    AnimatedContent(uiState.createEditScreenUIState.isLoading) { isLoading ->
-                        if (!isLoading) {
-                            if (uiState.createEditScreenUIState.playlistData != null || uiState.createEditScreenUIState.playlistMBID == null)
-                                CreateEditPlaylistScreenBase(
-                                    collaborators = uiState.createEditScreenUIState.collaboratorSelected,
-                                    onCollaboratorAdded = {
-                                        viewModel.editPlaylistScreenData(
-                                            collaborators = uiState.createEditScreenUIState.collaboratorSelected + it
-                                        )
-                                    },
-                                    onSave = {
-                                        viewModel.saveNewOrEditedPlaylist {
-                                            showToast(it)
-                                            dismissWithAnimation()
-                                        }
-                                    },
-                                    uiState = uiState.createEditScreenUIState,
-                                    onCollaboratorRemove = { user ->
-                                        viewModel.editPlaylistScreenData(
-                                            collaborators = uiState.createEditScreenUIState.collaboratorSelected.filter { it != user }
-                                        )
-                                    },
-                                    onNameChange = {
-                                        viewModel.editPlaylistScreenData(name = it)
-                                    },
-                                    onDescriptionChange = {
-                                        viewModel.editPlaylistScreenData(description = it)
-                                    },
-                                    onVisibilityChange = {
-                                        viewModel.editPlaylistScreenData(isPublic = it)
-                                    },
-                                    onCancel = {
-                                        dismissWithAnimation()
-                                    },
-                                    onUsernameQueryChange = {
-                                        viewModel.queryCollaborators(it)
-                                    }
-                                )
-                            else {
-                                Box(modifier = Modifier.fillMaxSize()) {
-                                    ErrorState(
-                                        modifier = Modifier.align(Alignment.Center),
-                                        error = null,
-                                        title = "Couldn't load this playlist",
-                                        onRetry = {
-                                            viewModel.getInitialDataInCreatePlaylistScreen(mbid)
-                                        }
+            Box {
+                AnimatedContent(uiState.isLoading) { isLoading ->
+                    if (!isLoading) {
+                        if (uiState.playlistData != null || uiState.playlistMBID == null)
+                            CreateEditPlaylistScreenBase(
+                                collaborators = uiState.collaboratorSelected,
+                                onCollaboratorAdded = {
+                                    viewModel.edit(
+                                        collaborators = uiState.collaboratorSelected + it
                                     )
+                                },
+                                onSave = {
+                                    viewModel.save {
+                                        showToast(it)
+                                        onSaved()
+                                        dismissWithAnimation()
+                                    }
+                                },
+                                uiState = uiState,
+                                onCollaboratorRemove = { user ->
+                                    viewModel.edit(
+                                        collaborators = uiState.collaboratorSelected.filter { it != user }
+                                    )
+                                },
+                                onNameChange = {
+                                    viewModel.edit(name = it)
+                                },
+                                onDescriptionChange = {
+                                    viewModel.edit(description = it)
+                                },
+                                onVisibilityChange = {
+                                    viewModel.edit(isPublic = it)
+                                },
+                                onCancel = {
+                                    dismissWithAnimation()
+                                },
+                                onUsernameQueryChange = {
+                                    viewModel.queryCollaborators(it)
                                 }
-                            }
-                        } else {
-                            Box(
-                                modifier = Modifier.fillMaxWidth(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                LoadingAnimation()
+                            )
+                        else {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                ErrorState(
+                                    modifier = Modifier.align(Alignment.Center),
+                                    error = null,
+                                    title = "Couldn't load this playlist",
+                                    onRetry = viewModel::retry
+                                )
                             }
                         }
+                    } else {
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            LoadingAnimation()
+                        }
                     }
-                    SnackbarHostArea(Modifier.align(Alignment.BottomCenter))
                 }
+                SnackbarHostArea(Modifier.align(Alignment.BottomCenter))
             }
         }
     }

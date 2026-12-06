@@ -56,7 +56,6 @@ import org.listenbrainz.shared.ui.theme.ListenBrainzTheme
 import org.listenbrainz.shared.ui.theme.lb_orange
 import org.listenbrainz.shared.ui.theme.lb_purple
 import org.listenbrainz.shared.ui.theme.new_app_bg_light
-import org.listenbrainz.shared.viewmodel.PlaylistDataViewModel
 import org.listenbrainz.shared.viewmodel.SocialViewModel
 import org.listenbrainz.shared.viewmodel.UserViewModel
 
@@ -67,14 +66,12 @@ fun BaseProfileScreen(
     goToOwnProfile: () -> Unit,
     socialViewModel: SocialViewModel = koinViewModel(),
     playbackViewModel: PlaybackViewModel = koinViewModel(),
-    playlistDataViewModel: PlaylistDataViewModel = koinViewModel(),
     goToPlaylist: (String) -> Unit,
     goToArtistPage: (String) -> Unit,
 ) {
     viewModel.RegisterSnackbars()
     socialViewModel.RegisterSnackbars()
     playbackViewModel.RegisterSnackbars()
-    playlistDataViewModel.RegisterSnackbars()
 
     val uiState by viewModel.uiState.collectAsState()
     val pagerState = rememberPagerState { ProfileScreenTab.entries.size }
@@ -252,7 +249,6 @@ fun BaseProfileScreen(
                     ProfileScreenTab.PLAYLISTS.index ->
                         UserPlaylistScreen(
                             userViewModel = viewModel,
-                            playlistViewModel = playlistDataViewModel,
                             goToPlaylist = goToPlaylist
                         )
 

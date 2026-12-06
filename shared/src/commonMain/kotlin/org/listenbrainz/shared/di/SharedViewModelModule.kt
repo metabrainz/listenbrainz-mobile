@@ -13,11 +13,13 @@ import org.listenbrainz.shared.viewmodel.FeedViewModel
 import org.listenbrainz.shared.viewmodel.LoginViewModel
 import org.listenbrainz.shared.viewmodel.ListeningNowViewModel
 import org.listenbrainz.shared.viewmodel.ListenSubmissionSettingsViewModel
-import org.listenbrainz.shared.viewmodel.PlaylistDataViewModel
+import org.listenbrainz.shared.viewmodel.SelectPlaylistViewModel
+import org.listenbrainz.shared.viewmodel.PlaylistEditorViewModel
 import org.listenbrainz.shared.viewmodel.SearchViewModel
 import org.listenbrainz.shared.viewmodel.SettingsViewModel
 import org.listenbrainz.shared.viewmodel.UserViewModel
 import org.listenbrainz.shared.viewmodel.SocialViewModel
+import org.listenbrainz.shared.viewmodel.PlaylistDetailViewModel
 
 val sharedViewModelModule = module {
     viewModel { DashBoardViewModel(get(), get(), get(), get(), get()) }
@@ -47,13 +49,29 @@ val sharedViewModelModule = module {
     }
     viewModel { ListeningNowViewModel(get(),get(),get(),get(named(IO_DISPATCHER))) }
     viewModel {
-        PlaylistDataViewModel(
+        SelectPlaylistViewModel(
+            appPreferences = get(),
+            repository = get(),
+            lowMemorySignal = get(),
+            ioDispatcher = get(named(IO_DISPATCHER))
+        )
+    }
+    viewModel { params ->
+        PlaylistEditorViewModel(
+            playlistMbid = params.getOrNull(),
+            loadedPlaylist = params.getOrNull(),
             appPreferences = get(),
             repository = get(),
             socialRepository = get(),
-            lowMemorySignal = get(),
-            ioDispatcher = get(named(IO_DISPATCHER)),
-            defaultDispatcher = get(named(DEFAULT_DISPATCHER))
+            ioDispatcher = get(named(IO_DISPATCHER))
+        )
+    }
+    viewModel { params ->
+        PlaylistDetailViewModel(
+            playlistMbid = params.get(),
+            appPreferences = get(),
+            repository = get(),
+            ioDispatcher = get(named(IO_DISPATCHER))
         )
     }
     viewModel { SocialViewModel(get(),get(),get(),get(named(IO_DISPATCHER))) }

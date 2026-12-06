@@ -4,12 +4,6 @@ import org.listenbrainz.shared.model.User
 import org.listenbrainz.shared.model.playlist.PlaylistData
 import org.listenbrainz.shared.model.recordingSearch.RecordingData
 
-data class PlaylistDataUIState(
-    val isLoading: Boolean = false,
-    val createEditScreenUIState: CreateEditScreenUIState = CreateEditScreenUIState(),
-    val playlistDetailUIState: PlaylistDetailUIState = PlaylistDetailUIState()
-)
-
 data class CreateEditScreenUIState(
     val collaboratorQueryText: String = "",
     val isSaving: Boolean = false,

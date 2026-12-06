@@ -39,7 +39,6 @@ import org.listenbrainz.shared.ui.components.LoadingAnimation
 import org.listenbrainz.shared.util.showToast
 import org.listenbrainz.shared.ui.theme.ListenBrainzTheme
 import org.listenbrainz.shared.ui.theme.lb_purple
-import org.listenbrainz.shared.viewmodel.PlaylistDataViewModel
 import org.listenbrainz.shared.ui.components.rememberUserRefreshState
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -54,12 +53,15 @@ import org.listenbrainz.shared.ui.components.ErrorState
 import org.listenbrainz.shared.ui.components.pagedItems
 import org.listenbrainz.shared.ui.components.snackbar.LocalSnackbarController
 import androidx.compose.ui.platform.LocalDensity
+import org.listenbrainz.shared.viewmodel.SelectPlaylistViewModel
+import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterialApi::class)
 @Composable
 fun SelectPlaylist(
     modifier: Modifier = Modifier,
-    viewModel: PlaylistDataViewModel = koinViewModel(),
+    // Scoped to the open sheet, so each opening loads the playlists afresh, including one just created.
+    viewModel: SelectPlaylistViewModel = koinViewModel(viewModelStoreOwner = rememberViewModelStoreOwner()),
     trackMetadata: Metadata,
     onCreateNewPlaylist: () -> Unit,
     onDismiss: () -> Unit
@@ -89,11 +91,6 @@ fun SelectPlaylist(
 
     viewModel.RegisterSnackbars()
 
-    // Opening the sheet asks for fresh playlists, so it spins like a pull.
-    LaunchedEffect(Unit) {
-        playlistsRefresh.start(refreshPlaylists)
-    }
-
     ModalBottomSheet(
         modifier = Modifier.statusBarsPadding(),
         onDismissRequest = dismissWithAnimation,
@@ -105,7 +102,7 @@ fun SelectPlaylist(
                 modifier = Modifier,
                 songName = trackMetadata.trackMetadata?.trackName ?: "",
                 onSelect = { playlist ->
-                    viewModel.addTrackToPlaylistFromSelectPlaylist(
+                    viewModel.addTrack(
                         trackMetadata,
                         playlist.getPlaylistMBID()
                     ) {
@@ -269,8 +266,7 @@ private fun LazyListScope.playlistItems(
 ) {
     pagedItems(
         items = playlists,
-        // The pull spinner already shows the first load.
-        firstLoadCount = 0,
+        firstLoadCount = 3,
         keyPrefix = keyPrefix,
         loading = { PlaylistItemShimmer(shimmer = shimmer) },
         failed = { error, onRetry ->

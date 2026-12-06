@@ -45,7 +45,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -95,14 +94,15 @@ import org.listenbrainz.shared.util.shareLink
 import org.listenbrainz.shared.util.formatDurationSeconds
 import org.listenbrainz.shared.util.Utils.getCoverArtUrl
 import org.listenbrainz.shared.util.Utils.removeHtmlTags
-import org.listenbrainz.shared.viewmodel.PlaylistDataViewModel
 import org.listenbrainz.shared.viewmodel.SocialViewModel
+import org.listenbrainz.shared.viewmodel.PlaylistDetailViewModel
+import org.koin.core.parameter.parametersOf
 
 @OptIn(ExperimentalMaterialApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun PlaylistDetailScreen(
     playlistMBID: String,
-    playlistViewModel: PlaylistDataViewModel = koinViewModel(),
+    playlistViewModel: PlaylistDetailViewModel = koinViewModel { parametersOf(playlistMBID) },
     socialViewModel: SocialViewModel = koinViewModel(),
     playbackViewModel: PlaybackViewModel = koinViewModel(),
     topBarActions: TopBarActions,
@@ -112,9 +112,9 @@ fun PlaylistDetailScreen(
     val uiState by playlistViewModel.uiState.collectAsState()
     val scope = rememberCoroutineScope()
     val pullRefreshState = rememberPullRefreshState(
-        refreshing = uiState.playlistDetailUIState.isRefreshing,
+        refreshing = uiState.isRefreshing,
         onRefresh = {
-            playlistViewModel.getDataInPlaylistScreen(playlistMBID, isRefresh = true)
+            playlistViewModel.refresh()
         }
     )
     val addTrackSheetState = rememberModalBottomSheetState(
@@ -123,9 +123,6 @@ fun PlaylistDetailScreen(
     var isEditPlaylistBottomSheetVisible by rememberSaveable { mutableStateOf(false) }
     var isDuplicatePlaylistDialogVisible by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
-        playlistViewModel.getDataInPlaylistScreen(playlistMBID)
-    }
     Column {
         TopBar(
             modifier = Modifier.statusBarsPadding(),
@@ -138,7 +135,7 @@ fun PlaylistDetailScreen(
                 .pullRefresh(pullRefreshState)
         ) {
             AnimatedContent(
-                uiState.playlistDetailUIState.isLoading and !uiState.playlistDetailUIState.isRefreshing,
+                uiState.isLoading and !uiState.isRefreshing,
                 modifier = Modifier.fillMaxSize()
             ) { isLoading ->
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -150,9 +147,9 @@ fun PlaylistDetailScreen(
                         }
 
                     } else {
-                        if (uiState.playlistDetailUIState.playlistData != null) {
+                        if (uiState.playlistData != null) {
                             PlaylistDetailContent(
-                                playlistDetailUIState = uiState.playlistDetailUIState,
+                                playlistDetailUIState = uiState,
                                 goToArtistPage = goToArtistPage,
                                 onTrackClick = {
                                     it.toMetadata().trackMetadata?.let { it1 ->
@@ -172,8 +169,8 @@ fun PlaylistDetailScreen(
                                     isDuplicatePlaylistDialogVisible = true
                                 },
                                 onSharePlaylistClick = {
-                                    if (uiState.playlistDetailUIState.playlistData?.identifier != null)
-                                        shareLink(uiState.playlistDetailUIState.playlistData?.identifier!!)
+                                    if (uiState.playlistData?.identifier != null)
+                                        shareLink(uiState.playlistData?.identifier!!)
                                 },
                                 onPermanentlyMoveTrack = {
                                     playlistViewModel.reorderPlaylist(it)
@@ -191,7 +188,7 @@ fun PlaylistDetailScreen(
                                 error = null,
                                 title = "Couldn't load this playlist",
                                 onRetry = {
-                                    playlistViewModel.getDataInPlaylistScreen(playlistMBID)
+                                    playlistViewModel.retry()
                                 }
                             )
                         }
@@ -200,7 +197,7 @@ fun PlaylistDetailScreen(
             }
             PullRefreshIndicator(
                 modifier = Modifier.align(Alignment.TopCenter),
-                refreshing = uiState.playlistDetailUIState.isRefreshing,
+                refreshing = uiState.isRefreshing,
                 contentColor = ListenBrainzTheme.colorScheme.lbSignatureInverse,
                 backgroundColor = ListenBrainzTheme.colorScheme.level1,
                 state = pullRefreshState
@@ -208,16 +205,17 @@ fun PlaylistDetailScreen(
 
 
             CreateEditPlaylistScreen(
-                viewModel = playlistViewModel,
                 isVisible = isEditPlaylistBottomSheetVisible,
-                mbid = playlistMBID
+                mbid = playlistMBID,
+                playlist = uiState.playlistData,
+                onSaved = playlistViewModel::refresh
             ) {
                 isEditPlaylistBottomSheetVisible = false
 
             }
 
 
-            if (uiState.playlistDetailUIState.isAddTrackBottomSheetVisible) {
+            if (uiState.isAddTrackBottomSheetVisible) {
                 ModalBottomSheet(
                     onDismissRequest = {
                         playlistViewModel.changeAddTrackBottomSheetState(false)
@@ -227,7 +225,7 @@ fun PlaylistDetailScreen(
                 ) {
                     AddTrackToPlaylist(
                         modifier = Modifier.fillMaxSize(),
-                        playlistDetailUIState = uiState.playlistDetailUIState,
+                        playlistDetailUIState = uiState,
                         onTrackSelect = { recordingData ->
                             playlistViewModel.addTrackToPlaylist(
                                 recordingData
@@ -251,7 +249,7 @@ fun PlaylistDetailScreen(
                         isDuplicatePlaylistDialogVisible = false
                     },
                     onSave = {
-                        playlistViewModel.duplicatePlaylist(playlistMBID)
+                        playlistViewModel.duplicatePlaylist()
                         isDuplicatePlaylistDialogVisible = false
                     }
                 )

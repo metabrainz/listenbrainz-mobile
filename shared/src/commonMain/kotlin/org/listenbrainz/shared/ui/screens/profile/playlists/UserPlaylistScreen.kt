@@ -70,7 +70,6 @@ import org.listenbrainz.shared.util.PreviewSurface
 import org.listenbrainz.shared.util.SHIMMER_ITEM_COUNT
 import org.listenbrainz.shared.util.shareLink
 import org.listenbrainz.shared.util.toResponseError
-import org.listenbrainz.shared.viewmodel.PlaylistDataViewModel
 import org.listenbrainz.shared.viewmodel.UserViewModel
 import org.listenbrainz.shared.ui.components.rememberUserRefreshState
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -110,7 +109,6 @@ private fun LazyPagingItems<UserPlaylist>.toSectionState(): PlaylistSectionState
 @Composable
 fun UserPlaylistScreen(
     userViewModel: UserViewModel,
-    playlistViewModel: PlaylistDataViewModel,
     goToPlaylist: (String) -> Unit
 ) {
     val snackbarController = LocalSnackbarController.current
@@ -212,7 +210,6 @@ fun UserPlaylistScreen(
     )
 
     CreateEditPlaylistScreen(
-        viewModel = playlistViewModel,
         isVisible = isBottomSheetVisible,
         mbid = currentMBID
     ) {
