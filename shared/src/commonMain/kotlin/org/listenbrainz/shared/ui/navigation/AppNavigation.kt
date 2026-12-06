@@ -149,10 +149,14 @@ fun AppNavigation(
             ViewModelStoreProvider(parentViewModelStoreOwner, "home:${tab.route}")
         }
         rememberDecoratedNavEntries(
-            entries = backStack.mapIndexed { index, key ->
+            entries = backStack.map { key ->
                 val entry = entryProvider(key)
-                // The same page can be open more than once, in one tab or several
-                NavEntry(key, "${tab.route}:$index:${entry.contentKey}", entry.metadata) {
+                // The same page can be open in several tabs
+                NavEntry(
+                    key = key,
+                    contentKey = "${tab.route}:${entry.contentKey}",
+                    metadata = entry.metadata
+                ) {
                     entry.Content()
                 }
             },

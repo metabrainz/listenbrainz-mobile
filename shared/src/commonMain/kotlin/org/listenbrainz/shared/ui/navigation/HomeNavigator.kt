@@ -37,7 +37,10 @@ class HomeNavigator internal constructor(
         get() = listOf(startTab.value, currentTab).distinct()
 
     fun navigate(key: NavKey) {
-        if (currentStack.lastOrNull() != key) {
+        val existingIndex = currentStack.indexOf(key)
+        if (existingIndex >= 0) {
+            currentStack.popAbove(existingIndex)
+        } else {
             currentStack.add(key)
         }
     }
