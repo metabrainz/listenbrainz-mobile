@@ -39,12 +39,18 @@ import org.listenbrainz.shared.repository.playlists.PlaylistDataRepository
 import org.listenbrainz.shared.repository.social.SocialRepository
 import org.listenbrainz.shared.util.Resource
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Mutex
+import org.listenbrainz.shared.util.LowMemorySignal
 
 class SearchViewModel(
     private val userRepository: SocialRepository,
     private val playlistRepository: PlaylistDataRepository,
     private val artistRepository: ArtistRepository,
     private val albumRepository: AlbumRepository,
+    private val lowMemorySignal: LowMemorySignal,
     private val ioDispatcher: CoroutineDispatcher,
     private val defaultDispatcher: CoroutineDispatcher,
 ) : FollowUnfollowModel<SearchUiState>(userRepository, ioDispatcher) {
@@ -52,7 +58,8 @@ class SearchViewModel(
     val inputQueryFlow = _inputQueryFlow.asStateFlow()
 
     @OptIn(FlowPreview::class)
-    private val queryFlow = _inputQueryFlow.asStateFlow().map { it.text }.debounce(500).distinctUntilChanged()
+    private val queryFlow =
+        _inputQueryFlow.asStateFlow().map { it.text }.debounce(500).distinctUntilChanged()
 
     // Result flows
     private val userListFlow = MutableStateFlow<List<User>>(emptyList())
@@ -92,40 +99,35 @@ class SearchViewModel(
                 SearchType.USER ->
                     if (userState.userList.isNotEmpty()) {
                         SearchData.Users(userState)
-                    }
-                    else null
+                    } else null
 
                 SearchType.PLAYLIST ->
-                    if (playlists.isNotEmpty()){
+                    if (playlists.isNotEmpty()) {
                         SearchData.Playlists(
                             PlayListSearchUiState(playlists)
                         )
-                    }
-                    else null
+                    } else null
 
                 SearchType.ARTIST ->
                     if (artists.isNotEmpty()) {
                         SearchData.Artists(
                             ArtistSearchUiState(artists)
                         )
-                    }
-                    else null
+                    } else null
 
                 SearchType.ALBUM ->
-                    if (albums.isNotEmpty()){
+                    if (albums.isNotEmpty()) {
                         SearchData.Albums(
                             AlbumSearchUiState(albums)
                         )
-                    }
-                    else null
+                    } else null
 
                 SearchType.TRACK ->
                     if (tracks.isNotEmpty()) {
                         SearchData.Tracks(
                             TrackSearchUiState(tracks)
                         )
-                    }
-                    else null
+                    } else null
             }
         }.stateIn(
             viewModelScope,
@@ -136,7 +138,7 @@ class SearchViewModel(
     override val uiState: StateFlow<SearchUiState> by lazy {
         createUiStateFlow()
     }
-    private val searchCache = mutableMapOf<Pair<String, SearchType>, List<Any>>()
+    private val searchCache = SearchCache()
 
     init {
         viewModelScope.launch {
@@ -145,6 +147,9 @@ class SearchViewModel(
                     searchCache.clear()
                 }
         }
+        lowMemorySignal.releaseRequests
+            .onEach { searchCache.clear() }
+            .launchIn(viewModelScope)
         // Engage query flow
         viewModelScope.launch(ioDispatcher) {
             combine(queryFlow, searchOption) { query, type ->
@@ -159,15 +164,19 @@ class SearchViewModel(
                     SearchType.USER -> {
                         searchUsers(query)
                     }
+
                     SearchType.PLAYLIST -> {
                         searchPlaylists(query)
                     }
+
                     SearchType.ARTIST -> {
                         searchArtists(query)
                     }
+
                     SearchType.TRACK -> {
                         searchTracks(query)
                     }
+
                     SearchType.ALBUM -> {
                         searchAlbum(query)
                     }
@@ -185,7 +194,7 @@ class SearchViewModel(
     private suspend fun searchUsers(query: String) {
         val key = query to SearchType.USER
 
-        searchCache[key]?.let { cached ->
+        searchCache.get(key)?.let { cached ->
             userListFlow.emit(cached as List<User>)
             return
         }
@@ -200,7 +209,7 @@ class SearchViewModel(
                         userListFlow.emit(emptyList())
                         return
                     }
-                    searchCache[key] = users
+                    searchCache.put(key, users)
                     userListFlow.emit(users)
                 }
 
@@ -209,8 +218,7 @@ class SearchViewModel(
 
                 else -> Unit
             }
-        }
-        finally {
+        } finally {
             isLoadingFlow.emit(false)
         }
     }
@@ -218,7 +226,7 @@ class SearchViewModel(
     private suspend fun searchPlaylists(query: String) {
         val key = query to SearchType.PLAYLIST
 
-        searchCache[key]?.let { cached ->
+        searchCache.get(key)?.let { cached ->
             playlistFlow.emit(cached as List<PlaylistUiModel>)
             return
         }
@@ -234,7 +242,7 @@ class SearchViewModel(
                         playlistFlow.emit(emptyList())
                         return
                     }
-                    searchCache[key] = mappedPlaylists
+                    searchCache.put(key, mappedPlaylists)
                     playlistFlow.emit(mappedPlaylists)
                 }
 
@@ -243,8 +251,7 @@ class SearchViewModel(
 
                 else -> Unit
             }
-        }
-        finally {
+        } finally {
             isLoadingFlow.emit(false)
         }
     }
@@ -252,7 +259,7 @@ class SearchViewModel(
     private suspend fun searchArtists(query: String) {
         val key = query to SearchType.ARTIST
 
-        searchCache[key]?.let { cached ->
+        searchCache.get(key)?.let { cached ->
             artistFlow.emit(cached as List<ArtistUiModel>)
             return
         }
@@ -268,17 +275,17 @@ class SearchViewModel(
                         artistFlow.emit(emptyList())
                         return
                     }
-                    searchCache[key] = mappedArtists
+                    searchCache.put(key, mappedArtists)
                     artistFlow.emit(mappedArtists)
                 }
 
                 Resource.Status.FAILED -> {
                     emitError(result.error)
                 }
+
                 else -> Unit
             }
-        }
-        finally {
+        } finally {
             isLoadingFlow.emit(false)
         }
     }
@@ -286,7 +293,7 @@ class SearchViewModel(
     private suspend fun searchAlbum(query: String) {
         val key = query to SearchType.ALBUM
 
-        searchCache[key]?.let { cached ->
+        searchCache.get(key)?.let { cached ->
             albumFlow.emit(cached as List<AlbumUiModel>)
             return
         }
@@ -302,7 +309,7 @@ class SearchViewModel(
                         albumFlow.emit(emptyList())
                         return
                     }
-                    searchCache[key] = mappedAlbums
+                    searchCache.put(key, mappedAlbums)
                     albumFlow.emit(mappedAlbums)
                 }
 
@@ -313,8 +320,7 @@ class SearchViewModel(
 
                 else -> Unit
             }
-        }
-        finally {
+        } finally {
             isLoadingFlow.emit(false)
         }
     }
@@ -322,7 +328,7 @@ class SearchViewModel(
     private suspend fun searchTracks(query: String) {
         val key = query to SearchType.TRACK
 
-        searchCache[key]?.let { cached ->
+        searchCache.get(key)?.let { cached ->
             trackFlow.emit(cached as List<PlaylistTrack>)
             return
         }
@@ -338,7 +344,7 @@ class SearchViewModel(
                         trackFlow.emit(emptyList())
                         return
                     }
-                    searchCache[key] = mappedTracks
+                    searchCache.put(key, mappedTracks)
                     trackFlow.emit(mappedTracks)
                 }
 
@@ -349,8 +355,7 @@ class SearchViewModel(
                 else -> Unit
             }
 
-        }
-        finally {
+        } finally {
             isLoadingFlow.emit(false)
         }
     }
@@ -411,7 +416,7 @@ class SearchViewModel(
                 val mutableList = list.toMutableList()
                 try {
                     mutableList[index] = !mutableList[index]
-                } catch (e: IndexOutOfBoundsException){
+                } catch (e: IndexOutOfBoundsException) {
                     // This means query has already changed while we were evaluating this function.
                     return@getAndUpdate list
                 }
@@ -428,6 +433,26 @@ class SearchViewModel(
             albumFlow.emit(emptyList())
             trackFlow.emit(emptyList())
             _inputQueryFlow.emit(TextFieldValue(""))
+        }
+    }
+}
+
+// Searches fill the cache on IO threads while query changes and low memory clear it from Main.
+private class SearchCache {
+    private val mutex = Mutex()
+    private val results = mutableMapOf<Pair<String, SearchType>, List<Any>>()
+
+    suspend fun get(key: Pair<String, SearchType>): List<Any>? = mutex.withLock { results[key] }
+
+    suspend fun put(key: Pair<String, SearchType>, value: List<Any>) {
+        mutex.withLock {
+            results[key] = value
+        }
+    }
+
+    suspend fun clear() {
+        mutex.withLock {
+            results.clear()
         }
     }
 }

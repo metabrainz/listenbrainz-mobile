@@ -1,73 +1,43 @@
 package org.listenbrainz.shared.ui.screens.feed
 
-import androidx.paging.PagingSource
-import androidx.paging.PagingState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
-import org.listenbrainz.shared.model.ResponseError
 import org.listenbrainz.shared.model.feed.FeedData
 import org.listenbrainz.shared.model.feed.FeedEventType
 import org.listenbrainz.shared.repository.feed.FeedRepository
 import org.listenbrainz.shared.util.Resource
-import kotlin.time.Clock
 import org.listenbrainz.shared.util.PagingLoadException
+import org.listenbrainz.shared.util.CursorPage
+import org.listenbrainz.shared.util.CursorPagingSource
+import org.listenbrainz.shared.util.PageHistory
 
 class MyFeedPagingSource (
     private val username: suspend () -> String,
     private val addEntryToMap: (Int, Boolean) -> Unit,
-    private val onError: (error: ResponseError?) -> Unit,
     private val feedRepository: FeedRepository,
-    private val ioDispatcher: CoroutineDispatcher
-): PagingSource<Long, FeedUiEventItem>() {
+    private val ioDispatcher: CoroutineDispatcher,
+    history: PageHistory<Long>
+): CursorPagingSource<Long, FeedUiEventItem>(history) {
 
-    override fun getRefreshKey(state: PagingState<Long, FeedUiEventItem>): Long {
-        return Clock.System.now().epochSeconds
-    }
-    
-    override suspend fun load(params: LoadParams<Long>): LoadResult<Long, FeedUiEventItem> {
+    override fun itemKey(item: FeedUiEventItem): Any = item.event.id ?: item.event.created
+
+    override suspend fun fetch(cursor: Long?, count: Int): Result<CursorPage<Long, FeedUiEventItem>> {
         val username = username()
         val result = withContext(ioDispatcher) {
-            feedRepository.getFeedEvents(username = username, maxTs = params.key, count = params.loadSize)
+            feedRepository.getFeedEvents(username = username, maxTs = cursor, count = count)
         }
         return when (result.status) {
             Resource.Status.SUCCESS -> {
-                
                 val processedEvents = processFeedEvents(result.data)
-
-                val nextKey = processedEvents.lastOrNull()?.event?.created?.let { newKey ->
-                    // Termination condition.
-                    if (params.key != null && newKey >= params.key!!)
-                        return LoadResult.Page(
-                            data = emptyList(),
-                            prevKey = null,
-                            nextKey = null
-                        )
-                    else
-                        newKey
-                    
-                }
-
-                LoadResult.Page(
-                    data = processedEvents,
-                    prevKey = null,
-                    nextKey = nextKey
-                )
+                Result.success(feedPage(processedEvents, cursor))
             }
-            else -> {
-                onError(result.error)
-                LoadResult.Error(PagingLoadException(result.error))
-            }
-            
+            else -> Result.failure(PagingLoadException(result.error))
         }
-        
     }
     
     private fun processFeedEvents(feedData: FeedData?): List<FeedUiEventItem> {
-        
         return mutableListOf<FeedUiEventItem>().apply {
-            
             feedData?.payload?.events?.forEach { event ->
-                
                 // Add the entry to map.
                 if (event.hidden == true) {
                     event.id?.let { addEntryToMap(it, true) }
@@ -83,5 +53,4 @@ class MyFeedPagingSource (
             }
         }
     }
-    
 }

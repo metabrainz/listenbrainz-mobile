@@ -121,9 +121,11 @@ const val SHIMMER_ITEM_COUNT = 60
 val LazyPagingItems<*>.isLoadingFirstPage: Boolean
     get() = loadState.refresh is LoadState.Loading && itemCount == 0
 
-fun LoadState.Error.toResponseError(): ResponseError =
-    (error as? PagingLoadException)?.responseError
-        ?: ResponseError.Unknown(actualResponse = error.message)
+fun LoadState.Error.toResponseError(): ResponseError = error.toResponseError()
+
+fun Throwable.toResponseError(): ResponseError =
+    (this as? PagingLoadException)?.responseError
+        ?: ResponseError.Unknown(actualResponse = message)
 
 // A failed refresh keeps the old items on screen, so a snackbar is the only place its error can show.
 @Composable

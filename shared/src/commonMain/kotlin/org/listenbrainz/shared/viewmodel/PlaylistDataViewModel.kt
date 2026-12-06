@@ -2,13 +2,12 @@ package org.listenbrainz.shared.viewmodel
 
 import org.listenbrainz.shared.ui.components.snackbar.SnackbarMessage
 import androidx.lifecycle.viewModelScope
-import androidx.paging.Pager
-import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -38,8 +37,7 @@ import org.listenbrainz.shared.repository.social.SocialRepository
 import org.listenbrainz.shared.ui.screens.playlist.CreateEditScreenUIState
 import org.listenbrainz.shared.ui.screens.playlist.PlaylistDataUIState
 import org.listenbrainz.shared.ui.screens.playlist.PlaylistDetailUIState
-import org.listenbrainz.shared.ui.screens.profile.playlists.CollabPlaylistPagingSource
-import org.listenbrainz.shared.ui.screens.profile.playlists.UserPlaylistPagingSource
+import org.listenbrainz.shared.ui.screens.profile.playlists.PlaylistsPagingSource
 import org.listenbrainz.shared.util.Resource
 import org.listenbrainz.shared.resources.Res
 import org.listenbrainz.shared.resources.playlist_duplicated_successfully
@@ -49,11 +47,14 @@ import org.listenbrainz.shared.resources.track_removed_from_playlist_successfull
 import org.listenbrainz.shared.util.Utils
 import org.listenbrainz.shared.util.Utils.isValidMbidFormat
 import kotlin.time.Duration.Companion.milliseconds
+import org.listenbrainz.shared.util.LowMemorySignal
+import org.listenbrainz.shared.util.MemoryBoundedPager
 
 class PlaylistDataViewModel(
     val appPreferences: AppPreferences,
     private val repository: PlaylistDataRepository,
     private val socialRepository: SocialRepository,
+    private val lowMemorySignal: LowMemorySignal,
     private val ioDispatcher: CoroutineDispatcher,
     private val defaultDispatcher: CoroutineDispatcher
 ) : BaseViewModel<PlaylistDataUIState, ResponseError, SnackbarMessage>() {
@@ -619,38 +620,37 @@ class PlaylistDataViewModel(
     //Select playlist bottom sheet functions
     val isLoadingWhileAddingTrack = MutableStateFlow(false)
 
-    val userPlaylistPager: Flow<PagingData<UserPlaylist>> = Pager(
-        PagingConfig(
-            pageSize = PlaylistDataRepository.USER_PLAYLISTS_FETCH_COUNT,
-            enablePlaceholders = false
-        )
-    ){
-        UserPlaylistPagingSource(
+    private val userPlaylists = MemoryBoundedPager(
+        lowMemorySignal = lowMemorySignal,
+        pageSize = PlaylistDataRepository.USER_PLAYLISTS_FETCH_COUNT
+    ) { history ->
+        PlaylistsPagingSource(
             usernameProvider = { username.value },
-            onError = {
-                emitError(it)
-            },
-            playlistRepository = repository,
-            ioDispatcher = ioDispatcher
-        )
-    }.flow
-        .cachedIn(viewModelScope)
-
-    val collabPlaylistPager: Flow<PagingData<UserPlaylist>> = Pager(
-        PagingConfig(
-            pageSize = PlaylistDataRepository.COLLAB_PLAYLISTS_FETCH_COUNT,
-            enablePlaceholders = false
-        )
-    ){
-        CollabPlaylistPagingSource(
-            usernameProvider = { username.value },
-            onError = { emitError(it) },
-            playlistDataRepository = repository,
-            ioDispatcher = ioDispatcher
+            fetchPlaylists = repository::getUserPlaylists,
+            ioDispatcher = ioDispatcher,
+            history = history
         )
     }
-        .flow
-        .cachedIn(viewModelScope)
+    val userPlaylistPager: Flow<PagingData<UserPlaylist>> = userPlaylists.pagingData.cachedIn(viewModelScope)
+
+    private val collabPlaylists = MemoryBoundedPager(
+        lowMemorySignal = lowMemorySignal,
+        pageSize = PlaylistDataRepository.COLLAB_PLAYLISTS_FETCH_COUNT
+    ) { history ->
+        PlaylistsPagingSource(
+            usernameProvider = { username.value },
+            fetchPlaylists = repository::getUserCollabPlaylists,
+            ioDispatcher = ioDispatcher,
+            history = history
+        )
+    }
+    val collabPlaylistPager: Flow<PagingData<UserPlaylist>> = collabPlaylists.pagingData.cachedIn(viewModelScope)
+
+    suspend fun refreshSelectablePlaylists(): ResponseError? = coroutineScope {
+        val userResult = async { userPlaylists.refresh() }
+        val collabResult = async { collabPlaylists.refresh() }
+        userResult.await() ?: collabResult.await()
+    }
 
     fun addTrackToPlaylistFromSelectPlaylist(
         songMetadata: Metadata,

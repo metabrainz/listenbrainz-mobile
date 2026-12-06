@@ -1,65 +1,57 @@
 package org.listenbrainz.shared.ui.screens.profile.listens
 
-import androidx.paging.PagingSource
-import androidx.paging.PagingState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import org.listenbrainz.shared.model.Listen
 import org.listenbrainz.shared.model.ResponseError
 import org.listenbrainz.shared.repository.listens.ListensRepository
+import org.listenbrainz.shared.util.CursorPage
+import org.listenbrainz.shared.util.CursorPagingSource
+import org.listenbrainz.shared.util.PageHistory
 import org.listenbrainz.shared.util.PagingLoadException
 import org.listenbrainz.shared.util.Resource
-import kotlin.time.Clock
 
 class UserListensPagingSource(
     private val usernameProvider: suspend () -> String?,
     private val listensRepository: ListensRepository,
     private val ioDispatcher: CoroutineDispatcher,
-) : PagingSource<Long, Listen>() {
+    history: PageHistory<Long>
+) : CursorPagingSource<Long, Listen>(history) {
 
-    override fun getRefreshKey(state: PagingState<Long, Listen>): Long {
-        return Clock.System.now().epochSeconds
-    }
+    override fun itemKey(item: Listen): Any = item.sharedTransitionId
 
-    override suspend fun load(params: LoadParams<Long>): LoadResult<Long, Listen> {
+    override suspend fun fetch(cursor: Long?, count: Int): Result<CursorPage<Long, Listen>> {
         val username = usernameProvider()
         if (username.isNullOrEmpty()) {
             val error = ResponseError.BadRequest(
                 actualResponse = "Some error occurred! Username not found"
             )
-            return LoadResult.Error(PagingLoadException(error))
+            return Result.failure(PagingLoadException(error))
         }
 
         val result = withContext(ioDispatcher) {
             listensRepository.fetchUserListens(
                 username = username,
-                count = params.loadSize,
-                maxTs = params.key
+                count = count,
+                maxTs = cursor
             )
         }
 
         return when (result.status) {
             Resource.Status.SUCCESS -> {
                 val listens = result.data?.payload?.listens ?: emptyList()
-
-                // Get the minimum listened_at timestamp from the current batch
-                // This will be used as maxTs for the next page
-                val nextKey = if (listens.isNotEmpty()) {
-                    listens
-                        .minOfOrNull { it.listenedAt ?: it.insertedAt ?: Long.MAX_VALUE }
-                        .takeIf { it != Long.MAX_VALUE }
-                } else {
-                    null
-                }
-
-                LoadResult.Page(
-                    data = listens,
-                    prevKey = null, // We only support forward pagination
-                    nextKey = nextKey
+                val nextCursor = listens
+                    .mapNotNull { it.listenedAt ?: it.insertedAt }
+                    .minOrNull()
+                Result.success(
+                    CursorPage(
+                        items = listens,
+                        nextCursor = nextCursor
+                    )
                 )
             }
 
-            else -> LoadResult.Error(PagingLoadException(result.error))
+            else -> Result.failure(PagingLoadException(result.error))
         }
     }
 }

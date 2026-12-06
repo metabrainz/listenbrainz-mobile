@@ -4,8 +4,6 @@ import org.listenbrainz.shared.ui.components.snackbar.SnackbarMessage
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.lifecycle.viewModelScope
-import androidx.paging.Pager
-import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import kotlinx.coroutines.CoroutineDispatcher
@@ -35,24 +33,28 @@ import org.listenbrainz.shared.ui.screens.feed.MyFeedPagingSource
 import org.listenbrainz.shared.ui.screens.feed.SimilarListensPagingSource
 import org.listenbrainz.shared.util.Log
 import org.listenbrainz.shared.util.Resource
+import org.listenbrainz.shared.util.LowMemorySignal
+import org.listenbrainz.shared.util.PageHistory
+import org.listenbrainz.shared.util.MemoryBoundedPager
 
 class FeedViewModel(
     private val feedRepository: FeedRepository,
     private val socialRepository: SocialRepository,
     private val listensRepository: ListensRepository,
     private val appPreferences: AppPreferences,
+    private val lowMemorySignal: LowMemorySignal,
     private val ioDispatcher: CoroutineDispatcher,
     private val defaultDispatcher: CoroutineDispatcher,
     private val logger: Log = Log
 ): BaseViewModel<FeedUiState, ResponseError, SnackbarMessage>() {
 
     // My Feed
-    private val myFeedPager: Flow<PagingData<FeedUiEventItem>> = Pager(
-        PagingConfig(pageSize = FeedRepository.FeedEventCount),
-        initialKey = null
-    ) { createNewMyFeedPagingSource() }
-        .flow
-        .cachedIn(viewModelScope)
+    private val myFeedPaging = MemoryBoundedPager(
+        lowMemorySignal = lowMemorySignal,
+        pageSize = FeedRepository.FeedEventCount,
+        createSource = ::createNewMyFeedPagingSource
+    )
+    private val myFeedPager: Flow<PagingData<FeedUiEventItem>> = myFeedPaging.pagingData.cachedIn(viewModelScope)
 
     private val isDeletedMap: SnapshotStateMap<Int, Boolean> = mutableStateMapOf()
     private val isHiddenMap: SnapshotStateMap<Int, Boolean> = mutableStateMapOf()
@@ -66,22 +68,22 @@ class FeedViewModel(
 
 
     // Follow Listens
-    private val followListensPager: Flow<PagingData<FeedUiEventItem>> = Pager(
-        PagingConfig(pageSize = FeedRepository.FeedListensCount),
-        initialKey = null
-    ) { createNewFollowListensPagingSource() }
-        .flow
-        .cachedIn(viewModelScope)
+    private val followListensPaging = MemoryBoundedPager(
+        lowMemorySignal = lowMemorySignal,
+        pageSize = FeedRepository.FeedListensCount,
+        createSource = ::createNewFollowListensPagingSource
+    )
+    private val followListensPager: Flow<PagingData<FeedUiEventItem>> = followListensPaging.pagingData.cachedIn(viewModelScope)
     private val followListensFlow = MutableStateFlow(FeedUiEventData(eventList = followListensPager))
 
 
     // Similar Listens
-    private val similarListensPager: Flow<PagingData<FeedUiEventItem>> = Pager(
-        PagingConfig(pageSize = FeedRepository.FeedListensCount),
-        initialKey = null
-    ) { createNewSimilarListensPagingSource() }
-        .flow
-        .cachedIn(viewModelScope)
+    private val similarListensPaging = MemoryBoundedPager(
+        lowMemorySignal = lowMemorySignal,
+        pageSize = FeedRepository.FeedListensCount,
+        createSource = ::createNewSimilarListensPagingSource
+    )
+    private val similarListensPager: Flow<PagingData<FeedUiEventItem>> = similarListensPaging.pagingData.cachedIn(viewModelScope)
     private val similarListensFlow = MutableStateFlow(FeedUiEventData(eventList = similarListensPager))
 
     // Exposed UI state
@@ -102,38 +104,38 @@ class FeedViewModel(
             )
     }
 
-    private fun createNewMyFeedPagingSource(): MyFeedPagingSource =
+    private fun createNewMyFeedPagingSource(history: PageHistory<Long>): MyFeedPagingSource =
         MyFeedPagingSource(
             username = { appPreferences.username.get() },
             addEntryToMap = { id, value ->
                 isHiddenMap[id] = value
             },
-            onError =  { error ->
-                emitError(error)
-            },
             feedRepository = feedRepository,
-            ioDispatcher = ioDispatcher
+            ioDispatcher = ioDispatcher,
+            history = history
         )
 
-    private fun createNewFollowListensPagingSource(): FollowListensPagingSource =
+    private fun createNewFollowListensPagingSource(history: PageHistory<Long>): FollowListensPagingSource =
         FollowListensPagingSource(
             username = { appPreferences.username.get() } ,
-            onError =  { error ->
-                emitError(error)
-            },
             feedRepository = feedRepository,
-            ioDispatcher = ioDispatcher
+            ioDispatcher = ioDispatcher,
+            history = history
         )
 
-    private fun createNewSimilarListensPagingSource(): SimilarListensPagingSource =
+    private fun createNewSimilarListensPagingSource(history: PageHistory<Long>): SimilarListensPagingSource =
         SimilarListensPagingSource(
             username = { appPreferences.username.get() },
-            onError = { error ->
-                emitError(error)
-            },
             feedRepository = feedRepository,
-            ioDispatcher = ioDispatcher
+            ioDispatcher = ioDispatcher,
+            history = history
         )
+
+    suspend fun refreshMyFeed(): ResponseError? = myFeedPaging.refresh()
+
+    suspend fun refreshFollowListens(): ResponseError? = followListensPaging.refresh()
+
+    suspend fun refreshSimilarListens(): ResponseError? = similarListensPaging.refresh()
 
     suspend fun isCritiqueBrainzLinked(): Boolean? {
         val result = listensRepository.getLinkedServices(

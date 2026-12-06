@@ -28,11 +28,40 @@ val sharedViewModelModule = module {
     viewModel { AlbumViewModel(get(),get(named(IO_DISPATCHER))) }
     viewModel { ListensViewModel(get(),get(),get(),get(),get(named(DEFAULT_DISPATCHER))) }
     viewModel { ListeningNowViewModel(get(),get(),get(),get(named(IO_DISPATCHER))) }
-    viewModel { PlaylistDataViewModel(get(),get(),get(),get(named(IO_DISPATCHER)),get(named(DEFAULT_DISPATCHER))) }
+    viewModel {
+        PlaylistDataViewModel(
+            appPreferences = get(),
+            repository = get(),
+            socialRepository = get(),
+            lowMemorySignal = get(),
+            ioDispatcher = get(named(IO_DISPATCHER)),
+            defaultDispatcher = get(named(DEFAULT_DISPATCHER))
+        )
+    }
     viewModel { SocialViewModel(get(),get(),get(),get(named(IO_DISPATCHER))) }
     viewModel { PlaybackViewModel(get(),get(named(IO_DISPATCHER))) }
-    viewModel { FeedViewModel(get(),get(),get(),get(),get(named(IO_DISPATCHER)),get(named(DEFAULT_DISPATCHER))) }
-    viewModel { SearchViewModel(get(),get(),get(),get(),get(named(IO_DISPATCHER)),get(named(DEFAULT_DISPATCHER))) }
+    viewModel {
+        FeedViewModel(
+            feedRepository = get(),
+            socialRepository = get(),
+            listensRepository = get(),
+            appPreferences = get(),
+            lowMemorySignal = get(),
+            ioDispatcher = get(named(IO_DISPATCHER)),
+            defaultDispatcher = get(named(DEFAULT_DISPATCHER))
+        )
+    }
+    viewModel {
+        SearchViewModel(
+            userRepository = get(),
+            playlistRepository = get(),
+            artistRepository = get(),
+            albumRepository = get(),
+            lowMemorySignal = get(),
+            ioDispatcher = get(named(IO_DISPATCHER)),
+            defaultDispatcher = get(named(DEFAULT_DISPATCHER))
+        )
+    }
     viewModel { params ->
         UserViewModel(
             profileUsername = params.getOrNull(),
@@ -41,6 +70,7 @@ val sharedViewModelModule = module {
             listensRepository = get(),
             socialRepository = get(),
             playlistDataRepository = get(),
+            lowMemorySignal = get(),
             ioDispatcher = get(named(IO_DISPATCHER))
         )
     }

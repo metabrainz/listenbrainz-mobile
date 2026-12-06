@@ -3,8 +3,6 @@ package org.listenbrainz.shared.viewmodel
 import org.listenbrainz.shared.ui.components.snackbar.SnackbarMessage
 import org.listenbrainz.shared.model.ResponseError
 import androidx.lifecycle.viewModelScope
-import androidx.paging.Pager
-import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import kotlinx.coroutines.CoroutineDispatcher
@@ -25,6 +23,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
@@ -52,14 +51,17 @@ import org.listenbrainz.shared.ui.screens.profile.ProfileUiState
 import org.listenbrainz.shared.ui.screens.profile.StatsTabUIState
 import org.listenbrainz.shared.ui.screens.profile.TasteTabUIState
 import org.listenbrainz.shared.ui.screens.profile.listens.UserListensPagingSource
-import org.listenbrainz.shared.ui.screens.profile.playlists.CollabPlaylistPagingSource
-import org.listenbrainz.shared.ui.screens.profile.playlists.UserPlaylistPagingSource
 import org.listenbrainz.shared.ui.screens.profile.stats.CategoryState
 import org.listenbrainz.shared.ui.screens.profile.stats.DataScope
 import org.listenbrainz.shared.ui.screens.profile.stats.StatsRange
 import org.listenbrainz.shared.model.user.Artist
 import org.listenbrainz.shared.model.user.UserListeningActivity
 import org.listenbrainz.shared.util.Resource
+import org.listenbrainz.shared.util.LowMemorySignal
+import org.listenbrainz.shared.util.PageHistory
+import org.listenbrainz.shared.util.MemoryBoundedPager
+import org.listenbrainz.shared.ui.screens.profile.playlists.PlaylistsPagingSource
+import org.listenbrainz.shared.util.CursorPagingSource
 
 class UserViewModel(
     private val profileUsername: String?,
@@ -68,6 +70,7 @@ class UserViewModel(
     private val listensRepository: ListensRepository,
     private val socialRepository: SocialRepository,
     private val playlistDataRepository: PlaylistDataRepository,
+    private val lowMemorySignal: LowMemorySignal,
     val ioDispatcher: CoroutineDispatcher,
 ) : BaseViewModel<ProfileUiState, ResponseError, SnackbarMessage>() {
 
@@ -93,63 +96,23 @@ class UserViewModel(
     //Caching the fetched cover arts
     private val coverArtCache = mutableMapOf<UserPlaylist, String?>()
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private val recentListensPager: Flow<PagingData<Listen>> = userSession
-        .flatMapLatest { session ->
-            if (session != null) {
-                Pager(
-                    config = PagingConfig(
-                        pageSize = 30,
-                        enablePlaceholders = true
-                    ),
-                    initialKey = null,
-                ) {
-                    createNewUserListensPagingSource(session.username)
-                }.flow
-            } else {
-                emptyFlow()
-            }
-        }
-        // Cached outside flatMapLatest otherwise every new collector builds a fresh pager
-        .cachedIn(viewModelScope)
+    private val recentListensPagers = sessionPagers(
+        pageSize = 30,
+        createSource = ::createNewUserListensPagingSource
+    )
+    private val recentListensPager: Flow<PagingData<Listen>> = recentListensPagers.cachedPagingData()
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val userPlaylists: Flow<PagingData<UserPlaylist>> = userSession
-        .flatMapLatest { session ->
-            if (session != null) {
-                Pager(
-                    config = PagingConfig(
-                        pageSize = PlaylistDataRepository.USER_PLAYLISTS_FETCH_COUNT,
-                        enablePlaceholders = true
-                    ),
-                    initialKey = null,
-                ) {
-                    createNewUserPlaylistPagingSource(session.username)
-                }.flow
-            } else {
-                emptyFlow()
-            }
-        }
-        .cachedIn(viewModelScope)
+    private val userPlaylistPagers = sessionPagers(
+        pageSize = PlaylistDataRepository.USER_PLAYLISTS_FETCH_COUNT,
+        createSource = ::createNewUserPlaylistPagingSource
+    )
+    val userPlaylists: Flow<PagingData<UserPlaylist>> = userPlaylistPagers.cachedPagingData()
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val collabPlaylists: Flow<PagingData<UserPlaylist>> = userSession
-        .flatMapLatest { session ->
-            if (session != null) {
-                Pager(
-                    config = PagingConfig(
-                        pageSize = PlaylistDataRepository.COLLAB_PLAYLISTS_FETCH_COUNT,
-                        enablePlaceholders = true
-                    ),
-                    initialKey = null,
-                ) {
-                    createNewCollabPlaylistPagingSource(session.username)
-                }.flow
-            } else {
-                emptyFlow()
-            }
-        }
-        .cachedIn(viewModelScope)
+    private val collabPlaylistPagers = sessionPagers(
+        pageSize = PlaylistDataRepository.COLLAB_PLAYLISTS_FETCH_COUNT,
+        createSource = ::createNewCollabPlaylistPagingSource
+    )
+    val collabPlaylists: Flow<PagingData<UserPlaylist>> = collabPlaylistPagers.cachedPagingData()
 
     private val listenStateFlow: MutableStateFlow<ListensTabUiState> =
         MutableStateFlow(ListensTabUiState(recentListens = recentListensPager))
@@ -160,24 +123,56 @@ class UserViewModel(
     private val createdForFlow: MutableStateFlow<CreatedForTabUIState> =
         MutableStateFlow(CreatedForTabUIState())
 
-    private fun createNewUserListensPagingSource(username: String) =
+    private fun <Cursor : Any, Value : Any> sessionPagers(
+        pageSize: Int,
+        createSource: (username: String, history: PageHistory<Cursor>) -> CursorPagingSource<Cursor, Value>
+    ): StateFlow<MemoryBoundedPager<Cursor, Value>?> = userSession
+        .map { session ->
+            session?.let {
+                MemoryBoundedPager(
+                    lowMemorySignal = lowMemorySignal,
+                    pageSize = pageSize,
+                    createSource = { history -> createSource(session.username, history) }
+                )
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun <Cursor : Any, Value : Any> StateFlow<MemoryBoundedPager<Cursor, Value>?>.cachedPagingData(): Flow<PagingData<Value>> =
+        flatMapLatest { pager -> pager?.pagingData ?: emptyFlow() }
+            // Cached outside flatMapLatest otherwise every new collector builds a fresh pager
+            .cachedIn(viewModelScope)
+
+    private fun createNewUserListensPagingSource(username: String, history: PageHistory<Long>) =
         UserListensPagingSource(
             usernameProvider = { username },
             ioDispatcher = ioDispatcher,
             listensRepository = listensRepository,
+            history = history
         )
 
-    private fun createNewUserPlaylistPagingSource(username: String) = UserPlaylistPagingSource(
-        usernameProvider = { username },
-        ioDispatcher = ioDispatcher,
-        playlistRepository = playlistDataRepository
-    )
+    private fun createNewUserPlaylistPagingSource(username: String, history: PageHistory<Int>) =
+        PlaylistsPagingSource(
+            usernameProvider = { username },
+            fetchPlaylists = playlistDataRepository::getUserPlaylists,
+            ioDispatcher = ioDispatcher,
+            history = history
+        )
 
-    private fun createNewCollabPlaylistPagingSource(username: String) = CollabPlaylistPagingSource(
-        usernameProvider = { username },
-        ioDispatcher = ioDispatcher,
-        playlistDataRepository = playlistDataRepository
-    )
+    private fun createNewCollabPlaylistPagingSource(username: String, history: PageHistory<Int>) =
+        PlaylistsPagingSource(
+            usernameProvider = { username },
+            fetchPlaylists = playlistDataRepository::getUserCollabPlaylists,
+            ioDispatcher = ioDispatcher,
+            history = history
+        )
+
+    suspend fun refreshRecentListens(): ResponseError? = recentListensPagers.value?.refresh()
+
+    suspend fun refreshUserPlaylists(): ResponseError? = userPlaylistPagers.value?.refresh()
+
+    suspend fun refreshCollabPlaylists(): ResponseError? = collabPlaylistPagers.value?.refresh()
 
     fun cachedCoverArt(userPlaylist: UserPlaylist): String? = coverArtCache[userPlaylist]
 
@@ -748,6 +743,9 @@ class UserViewModel(
             .filter { it.isNotEmpty() }
             .distinctUntilChanged()
             .onEach(::startSession)
+            .launchIn(viewModelScope)
+        lowMemorySignal.releaseRequests
+            .onEach { coverArtCache.clear() }
             .launchIn(viewModelScope)
     }
 
