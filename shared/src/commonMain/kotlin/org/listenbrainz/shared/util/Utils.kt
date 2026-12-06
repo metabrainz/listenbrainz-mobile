@@ -69,6 +69,7 @@ object Utils {
                     Resource.failure(responseError)
                 }
                 is PreEmptiveBadRequestException -> Resource.failure(error.responseError)
+                is NoContentException -> Resource.failure(ResponseError.NoContent())
                 else -> logAndReturn(error)
             }
         }

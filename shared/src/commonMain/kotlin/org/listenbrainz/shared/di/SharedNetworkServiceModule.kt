@@ -56,6 +56,7 @@ import org.listenbrainz.shared.service.FeedServiceKtor
 import org.listenbrainz.shared.service.FeedServiceKtorImpl
 import org.listenbrainz.shared.service.createBlogService
 import org.listenbrainz.shared.util.Log
+import org.listenbrainz.shared.util.NoContentAsFailure
 
 // Qualifier names for dispatchers
 const val DEFAULT_DISPATCHER = "DefaultDispatcher"
@@ -87,6 +88,7 @@ private fun createSharedBaseHttpClient(
             json(sharedJsonConfig)
         }
         install(WebSockets)
+        install(NoContentAsFailure)
 
         install(HttpRedirect){
             // Allows redirection for POST method requests

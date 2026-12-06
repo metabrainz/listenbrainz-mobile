@@ -9,6 +9,7 @@ data class Resource<T>(val status: Status, val data: T?, val error: ResponseErro
     inline val isSuccess get() = status.isSuccessful()
     inline val isFailed get() = status.isFailed()
     inline val isLoading get() = status.isLoading()
+    inline val isNoContent get() = error is ResponseError.NoContent
 
     enum class Status {
         LOADING, FAILED, SUCCESS;

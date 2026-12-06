@@ -64,6 +64,11 @@ sealed class ResponseError(open val genericToast: String, open val actualRespons
         override val actualResponse: String? = null
     ) : ResponseError(genericToast = "Some error has occurred", actualResponse)
 
+    // Not necessarily a failure: callers decide what an empty 204 means for them.
+    data class NoContent(
+        override val actualResponse: String? = null
+    ) : ResponseError(genericToast = "Nothing to show yet", actualResponse)
+
     /** Simple function that returns the most suitable message to show the user.*/
     val toast: String get() = actualResponse ?: genericToast
 
@@ -89,6 +94,7 @@ sealed class ResponseError(open val genericToast: String, open val actualRespons
             is NetworkError -> copy(actualResponse = actualResponse ?: this.actualResponse)
             is FileNotFound -> copy(actualResponse = actualResponse ?: this.actualResponse)
             is Unknown -> copy(actualResponse = actualResponse ?: this.actualResponse)
+            is NoContent -> copy(actualResponse = actualResponse ?: this.actualResponse)
         }
         return Resource.failure(error = errorWithResponse)
     }
