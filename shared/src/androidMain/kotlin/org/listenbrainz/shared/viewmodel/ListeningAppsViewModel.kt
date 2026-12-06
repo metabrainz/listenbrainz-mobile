@@ -9,14 +9,14 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.listenbrainz.shared.ui.screens.onboarding.listeningApps.AppInfo
 import org.listenbrainz.shared.util.AndroidUtils.getAllInstalledApps
-import org.listenbrainz.shared.util.AndroidUtils.getListeningApps
 import org.listenbrainz.shared.repository.AppPreferences
 import org.listenbrainz.shared.util.Log
+import kotlinx.coroutines.flow.onStart
+import org.listenbrainz.shared.util.addInstalledListeningApps
 
 data class ListeningAppsUiState(
     val listeningApps: List<AppInfo> = emptyList(),
@@ -24,7 +24,7 @@ data class ListeningAppsUiState(
 )
 
 class ListeningAppsViewModel(
-    private val context: Context,
+    private val applicationContext: Context,
     private val appPreferences: AppPreferences,
     private val logger: Log = Log
 ) : ViewModel() {
@@ -36,11 +36,13 @@ class ListeningAppsViewModel(
         _listeningAppsFlow,
         _allApps,
         ::ListeningAppsUiState
-    ).stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.Eagerly,
-        initialValue = ListeningAppsUiState()
     )
+        .onStart { updateListeningApps() }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Lazily,
+            initialValue = ListeningAppsUiState()
+        )
 
     val isListeningAllowed: Flow<Boolean> = appPreferences.isListeningAllowed.getFlow()
 
@@ -61,29 +63,15 @@ class ListeningAppsViewModel(
         }
     }
 
-    fun updateListeningApps() {
+    private fun updateListeningApps() {
         viewModelScope.launch {
-            val musicAppsPackageNames = mutableSetOf<String>()
-            val fetchedApps = mutableListOf<AppInfo>()
-            // First add from the existing listening apps
-            val listeningApps = appPreferences.listeningApps.getFlow().firstOrNull()
-            listeningApps?.let { list ->
-                musicAppsPackageNames.addAll(list)
-            }
-            val whiteListedApps = appPreferences.listeningWhitelist.getFlow().first()
+            appPreferences.addInstalledListeningApps(applicationContext)
+            val listeningApps = appPreferences.listeningApps.get()
+            val whiteListedApps = appPreferences.listeningWhitelist.get()
 
-            // -- NO SUSPEND FUNCTIONS START --
-            context.getListeningApps().forEach {
-                musicAppsPackageNames.add(it.packageName)
+            val fetchedApps = getAppInfoFromPackageNames(listeningApps).map {
+                it.copy(isWhitelisted = it.packageName in whiteListedApps)
             }
-            getAppInfoFromPackageNames(musicAppsPackageNames.toList()).forEach {
-                fetchedApps.add(
-                    it.copy(
-                        isWhitelisted = it.packageName in whiteListedApps
-                    )
-                )
-            }
-            // -- NO SUSPEND FUNCTIONS END --
 
             // Sort so that Spotify, YouTube Music, and YouTube are at the top if present
             val preferredOrder = listOf(
@@ -98,27 +86,15 @@ class ListeningAppsViewModel(
 
             _listeningAppsFlow.emit(sortedApps)
 
-            // Updating the listening apps preference
-            val updatedListeningApps = mutableListOf<String>()
-            listeningApps?.let {
-                updatedListeningApps.addAll(it)
-            }
-            musicAppsPackageNames.forEach { app ->
-                if (!updatedListeningApps.contains(app)) {
-                    updatedListeningApps.add(app)
-                }
-            }
-            appPreferences.listeningApps.set(updatedListeningApps)
-
             // Adding all installed apps to the list
             val allApps = getAppInfoFromPackageNames(
-                packages = context
+                packages = this@ListeningAppsViewModel.applicationContext
                     .getAllInstalledApps()
                     .map { it.packageName },
                 isListening = false
             )
                 .filter {
-                    it.packageName !in updatedListeningApps
+                    it.packageName !in listeningApps
                 }
             _allApps.emit(allApps)
         }
@@ -128,7 +104,7 @@ class ListeningAppsViewModel(
         packages: List<String>,
         isListening: Boolean = true
     ): List<AppInfo> {
-        val pm = context.packageManager
+        val pm = applicationContext.packageManager
         val fetchedApps = mutableListOf<AppInfo>()
         packages.forEach { packageName ->
             try {

@@ -15,16 +15,14 @@ import org.listenbrainz.android.application.App
 import org.listenbrainz.shared.model.UiMode
 import org.listenbrainz.shared.viewmodel.AppUpdatesViewModel
 import org.listenbrainz.shared.viewmodel.DashBoardViewModel
-import org.listenbrainz.shared.viewmodel.ListeningAppsViewModel
 import org.listenbrainz.shared.ui.screens.main.ListenBrainzApp
+import org.listenbrainz.shared.util.addInstalledListeningApps
 
 class MainActivity : ComponentActivity() {
 
     private val dashBoardViewModel: DashBoardViewModel by viewModel()
 
     private val appUpdatesViewModel: AppUpdatesViewModel by viewModel()
-
-    private val listeningAppsViewModel: ListeningAppsViewModel by viewModel()
 
     private val listenServiceState: ListenServiceState by inject()
 
@@ -34,7 +32,12 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setUiMode()
-        listeningAppsViewModel.updateListeningApps()
+        // A rotation recreates the activity with saved state, without the app being launched again.
+        if (savedInstanceState == null) {
+            lifecycleScope.launch {
+                dashBoardViewModel.appPreferences.addInstalledListeningApps(applicationContext)
+            }
+        }
         setContent {
             ListenBrainzApp()
         }
