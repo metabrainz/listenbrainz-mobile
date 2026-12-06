@@ -192,10 +192,6 @@ fun ListensScreen(
         shimmerBounds = ShimmerBounds.View
     )
 
-    ScrollToTopHandler {
-        listState.scrollToItem(0)
-    }
-
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -280,6 +276,15 @@ private fun ListensTabContent(
 
     var showAllListens by rememberSaveable {
         mutableStateOf(false)
+    }
+
+    val allListensState = rememberLazyListState()
+    ScrollToTopHandler {
+        if (showAllListens) {
+            allListensState.scrollToItem(0)
+        } else {
+            listState.scrollToItem(0)
+        }
     }
 
     val snackbarController = LocalSnackbarController.current
@@ -384,7 +389,6 @@ private fun ListensTabContent(
                         }
                     }
 
-                    val allListensState = rememberLazyListState()
                     val unloadedTopPullConsumer = rememberUnloadedTopPullConsumer(listensPagingItems)
                     LazyColumn(
                         state = allListensState,

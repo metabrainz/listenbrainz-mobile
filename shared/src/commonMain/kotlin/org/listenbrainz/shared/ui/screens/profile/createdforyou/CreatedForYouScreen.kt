@@ -63,6 +63,8 @@ import org.listenbrainz.shared.util.formatDurationSeconds
 import org.listenbrainz.shared.util.Utils.getCoverArtUrl
 import org.listenbrainz.shared.util.shareLink
 import org.listenbrainz.shared.viewmodel.UserViewModel
+import androidx.compose.foundation.lazy.rememberLazyListState
+import org.listenbrainz.shared.ui.navigation.ScrollToTopHandler
 
 @Composable
 fun CreatedForYouScreen(
@@ -125,6 +127,11 @@ private fun CreatedForYouScreen(
         shimmerBounds = ShimmerBounds.View
     )
 
+    val listState = rememberLazyListState()
+    ScrollToTopHandler {
+        listState.scrollToItem(0)
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -134,6 +141,7 @@ private fun CreatedForYouScreen(
             )
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize()
         ) {
             when {

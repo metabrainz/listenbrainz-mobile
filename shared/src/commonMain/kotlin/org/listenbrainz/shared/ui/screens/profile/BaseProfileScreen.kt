@@ -82,14 +82,10 @@ fun BaseProfileScreen(
     val scope = rememberCoroutineScope()
     val shimmer = rememberShimmer(shimmerBounds = ShimmerBounds.View)
 
-    // Only Listens has a list to scroll, so the other tabs answer the request by returning to it.
-    val listensScrollToTopRequest = remember { ScrollToTopRequest() }
+    // One request per tab: the pager also composes the tabs next to the current one.
+    val tabScrollToTopRequests = remember { ProfileScreenTab.entries.map { ScrollToTopRequest() } }
     ScrollToTopHandler {
-        if (pagerState.currentPage == ProfileScreenTab.LISTENS.index) {
-            listensScrollToTopRequest.request()
-        } else {
-            pagerState.animateScrollToPage(ProfileScreenTab.LISTENS.index)
-        }
+        tabScrollToTopRequests[pagerState.currentPage].request()
     }
 
     Column {
@@ -228,9 +224,9 @@ fun BaseProfileScreen(
             verticalAlignment = Alignment.Top,
             key = { ProfileScreenTab.entries[it] }
         ) { index ->
-            when (index) {
-                ProfileScreenTab.LISTENS.index ->
-                    CompositionLocalProvider(LocalScrollToTopRequest provides listensScrollToTopRequest) {
+            CompositionLocalProvider(LocalScrollToTopRequest provides tabScrollToTopRequests[index]) {
+                when (index) {
+                    ProfileScreenTab.LISTENS.index ->
                         ListensScreen(
                             userViewModel = viewModel,
                             socialViewModel = socialViewModel,
@@ -238,40 +234,35 @@ fun BaseProfileScreen(
                             goToArtistPage = goToArtistPage,
                             goToUserProfile = goToUserProfile,
                         )
-                    }
 
+                    ProfileScreenTab.STATS.index ->
+                        StatsScreen(
+                            playbackViewModel = playbackViewModel,
+                            viewModel = viewModel,
+                            goToArtistPage = goToArtistPage
+                        )
 
-                ProfileScreenTab.STATS.index ->
-                    StatsScreen(
-                        playbackViewModel = playbackViewModel,
-                        viewModel = viewModel,
-                        goToArtistPage = goToArtistPage
-                    )
+                    ProfileScreenTab.TASTE.index ->
+                        TasteScreen(
+                            playbackViewModel = playbackViewModel,
+                            viewModel = viewModel,
+                            goToArtistPage = goToArtistPage
+                        )
 
+                    ProfileScreenTab.PLAYLISTS.index ->
+                        UserPlaylistScreen(
+                            userViewModel = viewModel,
+                            playlistViewModel = playlistDataViewModel,
+                            goToPlaylist = goToPlaylist
+                        )
 
-                ProfileScreenTab.TASTE.index ->
-                    TasteScreen(
-                        playbackViewModel = playbackViewModel,
-                        viewModel = viewModel,
-                        goToArtistPage = goToArtistPage
-                    )
-
-
-                ProfileScreenTab.PLAYLISTS.index ->
-                    UserPlaylistScreen(
-                        userViewModel = viewModel,
-                        playlistViewModel = playlistDataViewModel,
-                        goToPlaylist = goToPlaylist
-                    )
-
-
-                ProfileScreenTab.CREATED_FOR_YOU.index ->
-                    CreatedForYouScreen(
-                        userViewModel = viewModel,
-                        goToArtistPage = goToArtistPage,
-                        playbackViewModel = playbackViewModel
-                    )
-
+                    ProfileScreenTab.CREATED_FOR_YOU.index ->
+                        CreatedForYouScreen(
+                            userViewModel = viewModel,
+                            goToArtistPage = goToArtistPage,
+                            playbackViewModel = playbackViewModel
+                        )
+                }
             }
         }
     }

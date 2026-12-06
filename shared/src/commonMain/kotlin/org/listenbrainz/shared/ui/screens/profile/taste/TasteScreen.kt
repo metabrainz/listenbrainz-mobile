@@ -65,6 +65,8 @@ import org.listenbrainz.shared.util.PreviewSurface
 import org.listenbrainz.shared.util.Utils.getCoverArtUrl
 import org.listenbrainz.shared.viewmodel.PlaybackViewModel
 import org.listenbrainz.shared.viewmodel.UserViewModel
+import androidx.compose.foundation.lazy.rememberLazyListState
+import org.listenbrainz.shared.ui.navigation.ScrollToTopHandler
 
 private const val COLLAPSED_ITEM_COUNT = 5
 
@@ -111,6 +113,11 @@ fun TasteScreen(
         shimmerBounds = ShimmerBounds.View
     )
 
+    val listState = rememberLazyListState()
+    ScrollToTopHandler {
+        listState.scrollToItem(0)
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -120,6 +127,7 @@ fun TasteScreen(
             )
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 16.dp)
         ) {

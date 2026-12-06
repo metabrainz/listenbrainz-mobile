@@ -83,6 +83,8 @@ import org.listenbrainz.shared.util.Resource
 import org.listenbrainz.shared.util.Utils.getCoverArtUrl
 import org.listenbrainz.shared.viewmodel.PlaybackViewModel
 import org.listenbrainz.shared.viewmodel.UserViewModel
+import androidx.compose.foundation.lazy.rememberLazyListState
+import org.listenbrainz.shared.ui.navigation.ScrollToTopHandler
 
 private const val TOP_ITEMS_COLLAPSED_COUNT = 5
 private const val NO_STATS_FOR_PERIOD = "There are no statistics available for this period."
@@ -142,6 +144,11 @@ fun StatsScreen(
         shimmerBounds = ShimmerBounds.View
     )
 
+    val listState = rememberLazyListState()
+    ScrollToTopHandler {
+        listState.scrollToItem(0)
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -151,6 +158,7 @@ fun StatsScreen(
             )
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("statsScreenScrollableContainer"),

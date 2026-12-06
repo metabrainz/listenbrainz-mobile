@@ -80,6 +80,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.listenbrainz.shared.ui.components.pagedItems
 import org.listenbrainz.shared.ui.components.rememberUnloadedTopPullConsumer
 import org.listenbrainz.shared.util.isLoadingFirstPage
+import androidx.compose.foundation.lazy.rememberLazyListState
+import org.listenbrainz.shared.ui.navigation.ScrollToTopHandler
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 
 // Lets the last row scroll clear of the create-playlist FAB.
 private val BottomPaddingAboveFab = 88.dp
@@ -358,10 +361,20 @@ private fun PlaylistItems(
     onDropdownItemClick: (PlaylistDropdownItems, UserPlaylist) -> Unit,
 ) {
     val unloadedTopPullConsumer = rememberUnloadedTopPullConsumer(playlists)
+    val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
+    ScrollToTopHandler {
+        when (playlistView) {
+            PlaylistView.LIST -> listState.scrollToItem(0)
+            PlaylistView.GRID -> gridState.scrollToItem(0)
+        }
+    }
+
     AnimatedContent(playlistView) { playlistView ->
         when (playlistView) {
             PlaylistView.LIST -> {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier
                         .fillMaxSize()
                         .nestedScroll(unloadedTopPullConsumer),
@@ -400,6 +413,7 @@ private fun PlaylistItems(
 
             PlaylistView.GRID -> {
                 LazyVerticalGrid(
+                    state = gridState,
                     modifier = Modifier
                         .fillMaxSize()
                         .nestedScroll(unloadedTopPullConsumer),
