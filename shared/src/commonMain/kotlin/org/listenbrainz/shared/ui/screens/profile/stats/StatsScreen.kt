@@ -195,15 +195,6 @@ fun StatsScreen(
                     }
                 }
 
-                uiState.error != null -> item {
-                    ErrorState(
-                        modifier = Modifier.fillParentMaxSize(),
-                        error = uiState.error,
-                        onRetry = onRefresh,
-                        title = "Couldn't load statistics"
-                    )
-                }
-
                 else -> {
                     item {
                         SelectionChipBar(

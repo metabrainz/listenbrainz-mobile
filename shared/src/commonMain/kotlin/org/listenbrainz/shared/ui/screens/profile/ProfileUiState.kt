@@ -70,18 +70,21 @@ data class TasteTabUIState(
         get() = lovedSongs != null || hatedSongs != null || pins != null
 }
 
-// isLoading/error cover only the initial load, so switching sections never blanks the whole tab.
+// isLoading covers only the initial load, so switching sections never blanks the whole tab.
 data class StatsTabUIState(
     override val isLoading: Boolean = true,
-    override val error: ResponseError? = null,
     val selectedRange: StatsRange = StatsRange.THIS_WEEK,
     val selectedDataScope: DataScope = DataScope.USER,
     val selectedCategory: CategoryState = CategoryState.ARTISTS,
     val listeningActivity: Map<Pair<DataScope, StatsRange>, Resource<UserListeningActivity?>> = emptyMap(),
-    val topArtists: Map<StatsRange, Resource<TopArtists>> = emptyMap(),
-    val topAlbums: Map<StatsRange, Resource<TopAlbums>> = emptyMap(),
-    val topSongs: Map<StatsRange, Resource<TopSongs>> = emptyMap(),
+    val topArtists: Map<StatsRange, Resource<TopArtists?>> = emptyMap(),
+    val topAlbums: Map<StatsRange, Resource<TopAlbums?>> = emptyMap(),
+    val topSongs: Map<StatsRange, Resource<TopSongs?>> = emptyMap(),
 ) : ProfileTabUiState {
+    // Failures stay on their sections so the selectors are always there to pick another range.
+    override val error: ResponseError?
+        get() = null
+
     val selectedListeningActivity: Resource<UserListeningActivity?>?
         get() = listeningActivity[selectedDataScope to selectedRange]
 

@@ -9,7 +9,6 @@ import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -394,57 +393,31 @@ class UserViewModel(
     }
 
     private suspend fun fetchStatsTab(username: String) {
-        statsStateFlow.update {
-            it.copy(
-                isLoading = true,
-                error = null
-            )
-        }
-        val results = fetchMissingSelectedStats(username)
-        val failures = results.filter { it.isFailed }
-        // Partial failures stay on their sections so whatever did load is still shown.
-        val tabError = if (results.isNotEmpty() && failures.size == results.size) {
-            failures.first().error
-        } else {
-            null
-        }
-        statsStateFlow.update {
-            it.copy(
-                isLoading = false,
-                error = tabError
-            )
-        }
+        statsStateFlow.update { it.copy(isLoading = true) }
+        fetchMissingSelectedStats(username)
+        statsStateFlow.update { it.copy(isLoading = false) }
     }
 
-    private suspend fun fetchMissingSelectedStats(
-        username: String
-    ): List<Resource<*>> = coroutineScope {
+    private suspend fun fetchMissingSelectedStats(username: String) = coroutineScope {
         val state = statsStateFlow.value
-        val fetches = buildList<Deferred<Resource<*>>> {
-            if (state.selectedListeningActivity.needsFetch()) {
-                add(
-                    async {
-                        fetchListeningActivity(
-                            username = username,
-                            dataScope = state.selectedDataScope,
-                            range = state.selectedRange
-                        )
-                    }
-                )
-            }
-            if (state.selectedTopItems.needsFetch()) {
-                add(
-                    async {
-                        fetchTopItems(
-                            username = username,
-                            category = state.selectedCategory,
-                            range = state.selectedRange
-                        )
-                    }
+        if (state.selectedListeningActivity.needsFetch()) {
+            launch {
+                fetchListeningActivity(
+                    username = username,
+                    dataScope = state.selectedDataScope,
+                    range = state.selectedRange
                 )
             }
         }
-        fetches.awaitAll()
+        if (state.selectedTopItems.needsFetch()) {
+            launch {
+                fetchTopItems(
+                    username = username,
+                    category = state.selectedCategory,
+                    range = state.selectedRange
+                )
+            }
+        }
     }
 
     private suspend fun refreshSelectedStats(username: String) = coroutineScope {
@@ -467,6 +440,18 @@ class UserViewModel(
     }
 
     private fun Resource<*>?.needsFetch(): Boolean = this == null || isFailed
+
+    // Stats answer 204 until they're calculated for a range, which the screen shows as empty.
+    private fun <T> Resource<T>.emptyIfNoContent(): Resource<T?> =
+        if (isNoContent) {
+            Resource.success(null)
+        } else {
+            Resource(
+                status = status,
+                data = data,
+                error = error
+            )
+        }
 
     private suspend fun fetchListeningActivity(
         username: String,
@@ -530,23 +515,26 @@ class UserViewModel(
 
     private suspend fun <K, T> fetchStatsSection(
         key: K,
-        section: (StatsTabUIState) -> Map<K, Resource<T>>,
-        withSection: StatsTabUIState.(Map<K, Resource<T>>) -> StatsTabUIState,
+        section: (StatsTabUIState) -> Map<K, Resource<T?>>,
+        withSection: StatsTabUIState.(Map<K, Resource<T?>>) -> StatsTabUIState,
         fetch: suspend () -> Resource<T>,
-    ): Resource<T> {
+    ): Resource<T?> {
         val previousData = section(statsStateFlow.value)[key]?.data
         statsStateFlow.update { state ->
             state.withSection(section(state) + (key to Resource.loading(previousData)))
         }
-        val result = fetch()
+        val result = fetch().emptyIfNoContent()
         if (result.isFailed && previousData != null) {
             emitError(result.error)
         }
-        val stored = Resource(
-            status = result.status,
-            data = result.data ?: previousData,
-            error = result.error
-        )
+        val stored: Resource<T?> = if (result.isFailed) {
+            Resource.failure(
+                error = result.error,
+                data = previousData
+            )
+        } else {
+            result
+        }
         statsStateFlow.update { state ->
             state.withSection(section(state) + (key to stored))
         }

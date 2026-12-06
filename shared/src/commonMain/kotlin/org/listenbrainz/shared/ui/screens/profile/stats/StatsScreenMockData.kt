@@ -50,7 +50,7 @@ object StatsScreenMockData {
         )
     }
 
-    private fun topArtists(artists: List<Artist>): Resource<TopArtists> = Resource.success(
+    private fun topArtists(artists: List<Artist>): Resource<TopArtists?> = Resource.success(
         TopArtists(
             payload = TopArtistsPayload(
                 artists = artists,
@@ -67,9 +67,9 @@ object StatsScreenMockData {
     val emptyState = StatsTabUIState(
         isLoading = false,
         listeningActivity = mapOf(
-            (DataScope.USER to StatsRange.THIS_WEEK) to listeningActivity(emptyList())
+            (DataScope.USER to StatsRange.THIS_WEEK) to Resource.success(null)
         ),
-        topArtists = mapOf(StatsRange.THIS_WEEK to topArtists(emptyList()))
+        topArtists = mapOf(StatsRange.THIS_WEEK to Resource.success(null))
     )
 
     val successState = StatsTabUIState(
@@ -82,6 +82,9 @@ object StatsScreenMockData {
 
     val failureState = StatsTabUIState(
         isLoading = false,
-        error = ResponseError.NetworkError()
+        listeningActivity = mapOf(
+            (DataScope.USER to StatsRange.THIS_WEEK) to Resource.failure(ResponseError.NetworkError())
+        ),
+        topArtists = mapOf(StatsRange.THIS_WEEK to Resource.failure(ResponseError.NetworkError()))
     )
 }
