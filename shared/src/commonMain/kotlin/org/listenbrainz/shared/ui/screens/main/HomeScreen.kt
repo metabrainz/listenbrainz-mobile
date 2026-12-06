@@ -17,6 +17,7 @@ import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.rememberBackdropScaffoldState
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,7 +33,9 @@ import kotlinx.coroutines.launch
 import org.listenbrainz.shared.model.AppNavigationItem
 import org.listenbrainz.shared.ui.navigation.AdaptiveNavigationBar
 import org.listenbrainz.shared.ui.navigation.AppNavigation
+import org.listenbrainz.shared.ui.navigation.LocalScrollToTopRequest
 import org.listenbrainz.shared.ui.navigation.NavBarReorderOverlay
+import org.listenbrainz.shared.ui.navigation.ScrollToTopRequest
 import org.listenbrainz.shared.ui.navigation.TopBarActions
 import org.listenbrainz.shared.ui.navigation.rememberHomeNavigator
 import org.listenbrainz.shared.ui.screens.listeningNow.ListeningNowBackDropScreen
@@ -56,7 +59,7 @@ fun HomeScreen(
     val dashboardUiState by dashBoardViewModel.uiState.collectAsStateWithLifecycle()
     val backdropScaffoldState =
         rememberBackdropScaffoldState(initialValue = BackdropValue.Revealed)
-    var scrollToTopState by remember { mutableStateOf(false) }
+    val scrollToTopRequest = remember { ScrollToTopRequest() }
     val scope = rememberCoroutineScope()
     var showNavReorderOverlay by rememberSaveable { mutableStateOf(false) }
     val isLandScape = LocalWindowInfo.current.containerSize.let { it.width > it.height }
@@ -98,7 +101,7 @@ fun HomeScreen(
                         navigator = navigator,
                         items = navOrder,
                         backdropScaffoldState = backdropScaffoldState,
-                        scrollToTop = { scrollToTopState = true },
+                        scrollToTop = scrollToTopRequest::request,
                         isLandscape = false,
                         listeningNowUIState = listeningNowUIState,
                     )
@@ -117,7 +120,7 @@ fun HomeScreen(
                     navigator = navigator,
                     items = navOrder,
                     backdropScaffoldState = backdropScaffoldState,
-                    scrollToTop = { scrollToTopState = true },
+                    scrollToTop = scrollToTopRequest::request,
                     isLandscape = true,
                     listeningNowUIState = listeningNowUIState,
                 )
@@ -130,25 +133,18 @@ fun HomeScreen(
                     isLandscape = isLandScape,
                     listeningNowViewModel = listeningNowViewModel
                 ) {
-                    AppNavigation(
-                        navigator = navigator,
-                        scrollRequestState = scrollToTopState,
-                        onScrollToTop = { scrollToTop ->
-                            scope.launch {
-                                if (scrollToTopState) {
-                                    scrollToTop()
-                                    scrollToTopState = false
-                                }
-                            }
-                        },
-                        dashBoardViewModel = dashBoardViewModel,
-                        topAppBarActions = topBarActions,
-                        settingsCallbacks = settingsCallbacks,
-                        onNewsClick = onNewsClick,
-                        onNavigationReorderClick = { showNavReorderOverlay = true },
-                        onDonateClick = onDonateClick,
-                        listenSubmissionSettings = listenSubmissionSettings
-                    )
+                    CompositionLocalProvider(LocalScrollToTopRequest provides scrollToTopRequest) {
+                        AppNavigation(
+                            navigator = navigator,
+                            dashBoardViewModel = dashBoardViewModel,
+                            topAppBarActions = topBarActions,
+                            settingsCallbacks = settingsCallbacks,
+                            onNewsClick = onNewsClick,
+                            onNavigationReorderClick = { showNavReorderOverlay = true },
+                            onDonateClick = onDonateClick,
+                            listenSubmissionSettings = listenSubmissionSettings
+                        )
+                    }
                 }
             }
         }

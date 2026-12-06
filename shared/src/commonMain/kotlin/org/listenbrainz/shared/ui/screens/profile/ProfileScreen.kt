@@ -2,9 +2,7 @@ package org.listenbrainz.shared.ui.screens.profile
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import org.koin.compose.viewmodel.koinViewModel
 import org.listenbrainz.shared.model.AppNavigationItem
@@ -16,8 +14,6 @@ import org.listenbrainz.shared.viewmodel.UserViewModel
 @Composable
 fun ProfileScreen(
     viewModel: UserViewModel,
-    scrollRequestState: Boolean,
-    onScrollToTop: (suspend () -> Unit) -> Unit,
     topBarActions: TopBarActions,
     goToUserProfile: (String) -> Unit,
     goToOwnProfile: () -> Unit,
@@ -25,14 +21,6 @@ fun ProfileScreen(
     goToPlaylist: (String) -> Unit,
     socialViewModel: SocialViewModel = koinViewModel(),
 ) {
-    val scrollState = rememberScrollState()
-    // Scroll to the top when shouldScrollToTop becomes true
-    LaunchedEffect(scrollRequestState) {
-        onScrollToTop {
-            scrollState.animateScrollTo(0)
-        }
-    }
-
     Column {
         TopBar(
             modifier = Modifier.statusBarsPadding(),
@@ -42,8 +30,6 @@ fun ProfileScreen(
 
         BaseProfileScreen(
             viewModel = viewModel,
-            onScrollToTop = onScrollToTop,
-            scrollRequestState = scrollRequestState,
             goToUserProfile = goToUserProfile,
             goToOwnProfile = goToOwnProfile,
             goToArtistPage = goToArtistPage,

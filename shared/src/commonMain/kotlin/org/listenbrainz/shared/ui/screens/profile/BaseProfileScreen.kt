@@ -27,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -43,6 +44,9 @@ import com.valentinilk.shimmer.rememberShimmer
 import com.valentinilk.shimmer.shimmer
 import org.koin.compose.viewmodel.koinViewModel
 import kotlinx.coroutines.launch
+import org.listenbrainz.shared.ui.navigation.LocalScrollToTopRequest
+import org.listenbrainz.shared.ui.navigation.ScrollToTopHandler
+import org.listenbrainz.shared.ui.navigation.ScrollToTopRequest
 import org.listenbrainz.shared.ui.screens.profile.createdforyou.CreatedForYouScreen
 import org.listenbrainz.shared.ui.screens.profile.listens.ListensScreen
 import org.listenbrainz.shared.ui.screens.profile.playlists.UserPlaylistScreen
@@ -58,8 +62,6 @@ import org.listenbrainz.shared.viewmodel.UserViewModel
 
 @Composable
 fun BaseProfileScreen(
-    scrollRequestState: Boolean,
-    onScrollToTop: (suspend () -> Unit) -> Unit,
     viewModel: UserViewModel,
     goToUserProfile: (String) -> Unit,
     goToOwnProfile: () -> Unit,
@@ -79,6 +81,16 @@ fun BaseProfileScreen(
 
     val scope = rememberCoroutineScope()
     val shimmer = rememberShimmer(shimmerBounds = ShimmerBounds.View)
+
+    // Only Listens has a list to scroll, so the other tabs answer the request by returning to it.
+    val listensScrollToTopRequest = remember { ScrollToTopRequest() }
+    ScrollToTopHandler {
+        if (pagerState.currentPage == ProfileScreenTab.LISTENS.index) {
+            listensScrollToTopRequest.request()
+        } else {
+            pagerState.animateScrollToPage(ProfileScreenTab.LISTENS.index)
+        }
+    }
 
     Column {
         Row(
@@ -218,15 +230,15 @@ fun BaseProfileScreen(
         ) { index ->
             when (index) {
                 ProfileScreenTab.LISTENS.index ->
-                    ListensScreen(
-                        scrollRequestState = false,
-                        userViewModel = viewModel,
-                        onScrollToTop = {},
-                        socialViewModel = socialViewModel,
-                        playbackViewModel = playbackViewModel,
-                        goToArtistPage = goToArtistPage,
-                        goToUserProfile = goToUserProfile,
-                    )
+                    CompositionLocalProvider(LocalScrollToTopRequest provides listensScrollToTopRequest) {
+                        ListensScreen(
+                            userViewModel = viewModel,
+                            socialViewModel = socialViewModel,
+                            playbackViewModel = playbackViewModel,
+                            goToArtistPage = goToArtistPage,
+                            goToUserProfile = goToUserProfile,
+                        )
+                    }
 
 
                 ProfileScreenTab.STATS.index ->

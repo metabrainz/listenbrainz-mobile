@@ -4,7 +4,6 @@ import androidx.compose.runtime.Immutable
 
 @Immutable
 data class FeedCallbacks(
-    val onScrollToTop: (suspend () -> Unit) -> Unit,
     val onDeleteOrHide: (event: FeedEvent, eventType: FeedEventType, parentUser: String) -> Unit,
     val onRecommend: (event: FeedEvent) -> Unit,
     val onPersonallyRecommend: (event: FeedEvent, users: List<String>, blurbContent: String) -> Unit,

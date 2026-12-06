@@ -39,8 +39,6 @@ import org.listenbrainz.shared.viewmodel.DashBoardViewModel
 @Composable
 fun AppNavigation(
     navigator: HomeNavigator,
-    scrollRequestState: Boolean,
-    onScrollToTop: (suspend () -> Unit) -> Unit,
     dashBoardViewModel: DashBoardViewModel,
     settingsCallbacks: SettingsCallbacksToHomeScreen,
     onNewsClick: () -> Unit,
@@ -74,8 +72,6 @@ fun AppNavigation(
     val entryProvider = entryProvider<NavKey> {
         entry<NavigationItem.FeedScreen> {
             FeedScreen(
-                scrollToTopState = scrollRequestState,
-                onScrollToTop = onScrollToTop,
                 goToUserPage = ::goToUserProfile,
                 goToArtistPage = ::goToArtistPage,
                 topAppBarActions = topAppBarActions
@@ -91,8 +87,6 @@ fun AppNavigation(
         entry<NavigationItem.ProfileScreen> { key ->
             ProfileScreen(
                 viewModel = koinViewModel { parametersOf(key.username) },
-                onScrollToTop = onScrollToTop,
-                scrollRequestState = scrollRequestState,
                 goToUserProfile = ::goToUserProfile,
                 goToOwnProfile = ::goToOwnProfile,
                 goToArtistPage = ::goToArtistPage,

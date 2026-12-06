@@ -43,7 +43,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -95,6 +94,7 @@ import org.listenbrainz.shared.ui.components.dialogs.PinDialog
 import org.listenbrainz.shared.ui.components.dialogs.ReviewDialog
 import org.listenbrainz.shared.ui.components.dialogs.rememberDialogsState
 import org.listenbrainz.shared.ui.navigation.TopBar
+import org.listenbrainz.shared.ui.navigation.ScrollToTopHandler
 import org.listenbrainz.shared.ui.navigation.TopBarActions
 import org.listenbrainz.shared.ui.theme.ListenBrainzTheme
 import org.listenbrainz.shared.util.PreviewSurface
@@ -110,9 +110,7 @@ fun FeedScreen(
     viewModel: FeedViewModel = koinViewModel(),
     socialViewModel: SocialViewModel = koinViewModel(),
     playbackViewModel: PlaybackViewModel = koinViewModel(),
-    scrollToTopState: Boolean,
     topAppBarActions: TopBarActions,
-    onScrollToTop: (suspend () -> Unit) -> Unit,
     goToUserPage: (String) -> Unit,
     goToArtistPage: (String) -> Unit
 ) {
@@ -125,11 +123,9 @@ fun FeedScreen(
 
     FeedScreen(
         uiState = uiState,
-        scrollToTopState = scrollToTopState,
         topBarActions = topAppBarActions,
         callbacks = remember {
             FeedCallbacks(
-                onScrollToTop = onScrollToTop,
                 onDeleteOrHide = { event, eventType, parentUser ->
                     viewModel.hideOrDeleteEvent(event, eventType, parentUser)
                 },
@@ -161,7 +157,6 @@ fun FeedScreen(
 @Composable
 fun FeedScreen(
     uiState: FeedUiState,
-    scrollToTopState: Boolean,
     topBarActions: TopBarActions,
     callbacks: FeedCallbacks,
 ) {
@@ -209,23 +204,21 @@ fun FeedScreen(
     var headerBarHeightPx by remember { mutableIntStateOf(0) }
     val headerBarHeightDp = with(LocalDensity.current) { headerBarHeightPx.toDp() }
 
-    LaunchedEffect(scrollToTopState) {
-        callbacks.onScrollToTop {
-            when (pagerState.currentPage) {
-                0 -> {
-                    myFeedListState.scrollToItem(0)
-                    myFeedPagingData.refresh()
-                }
+    ScrollToTopHandler {
+        when (pagerState.currentPage) {
+            0 -> {
+                myFeedListState.scrollToItem(0)
+                myFeedPagingData.refresh()
+            }
 
-                1 -> {
-                    followListensListState.scrollToItem(0)
-                    followListensPagingData.refresh()
-                }
+            1 -> {
+                followListensListState.scrollToItem(0)
+                followListensPagingData.refresh()
+            }
 
-                2 -> {
-                    similarListensListState.scrollToItem(0)
-                    similarListensPagingData.refresh()
-                }
+            2 -> {
+                similarListensListState.scrollToItem(0)
+                similarListensPagingData.refresh()
             }
         }
     }
@@ -1105,9 +1098,7 @@ private fun FeedScreenPreview() {
                         ))
                 })
             ),
-            scrollToTopState = false,
             callbacks = FeedCallbacks(
-                onScrollToTop = {},
                 onDeleteOrHide = { _, _, _ -> },
                 onRecommend = {},
                 onPersonallyRecommend = { _, _, _ -> },

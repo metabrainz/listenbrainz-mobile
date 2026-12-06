@@ -2,6 +2,7 @@ package org.listenbrainz.shared.ui.screens.profile.listens
 
 import org.listenbrainz.shared.viewmodel.PlaybackViewModel
 import org.listenbrainz.shared.ui.components.snackbar.SnackbarMessage
+import org.listenbrainz.shared.ui.navigation.ScrollToTopHandler
 import org.listenbrainz.shared.ui.components.snackbar.LocalSnackbarController
 import org.listenbrainz.shared.resources.load_more
 import org.listenbrainz.shared.resources.load_less
@@ -56,7 +57,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -125,8 +125,6 @@ fun ListensScreen(
     userViewModel: UserViewModel,
     socialViewModel: SocialViewModel,
     playbackViewModel: PlaybackViewModel,
-    scrollRequestState: Boolean,
-    onScrollToTop: (suspend () -> Unit) -> Unit,
     goToArtistPage: (String) -> Unit,
     goToUserProfile: (String) -> Unit,
 ) {
@@ -138,8 +136,6 @@ fun ListensScreen(
         isSelf = profileUiState.isSelf,
         loggedInUser = profileUiState.loggedInUser,
         username = profileUiState.username,
-        scrollRequestState = scrollRequestState,
-        onScrollToTop = onScrollToTop,
         onRefresh = userViewModel::refreshListensTab,
         playListen = playbackViewModel::playListen,
         onDeleteListen = socialViewModel::deleteListen,
@@ -163,8 +159,6 @@ fun ListensScreen(
     isSelf: Boolean,
     loggedInUser: String?,
     username: String?,
-    scrollRequestState: Boolean,
-    onScrollToTop: (suspend () -> Unit) -> Unit,
     onRefresh: () -> Unit,
     playListen: (TrackMetadata) -> Unit,
     onDeleteListen: (Metadata) -> Unit,
@@ -194,10 +188,8 @@ fun ListensScreen(
         shimmerBounds = ShimmerBounds.View
     )
 
-    LaunchedEffect(scrollRequestState) {
-        onScrollToTop {
-            listState.scrollToItem(0)
-        }
+    ScrollToTopHandler {
+        listState.scrollToItem(0)
     }
 
     Box(
@@ -1429,8 +1421,6 @@ private fun ListensScreenPreview(uiState: ListensTabUiState) {
             isSelf = false,
             loggedInUser = ListensScreenMockData.LOGGED_IN_USER,
             username = "musiclover123",
-            scrollRequestState = false,
-            onScrollToTop = {},
             onRefresh = {},
             playListen = {},
             onDeleteListen = {},
