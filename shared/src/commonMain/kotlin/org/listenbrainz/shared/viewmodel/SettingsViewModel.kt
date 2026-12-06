@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.listenbrainz.shared.repository.AppPreferences
@@ -15,7 +15,6 @@ import org.listenbrainz.shared.util.Log
 import org.listenbrainz.shared.util.LogSubmitter
 
 data class SettingsUiState(
-    val logoutStatus: Boolean?= null,
     val isSubmittingLogs: Boolean = false
 )
 
@@ -25,18 +24,10 @@ class SettingsViewModel(
     private val logger: Log = Log
 ): ViewModel() {
 
-    private val _logoutStatus = MutableStateFlow<Boolean?>(null)
-
     private val _submittingLogs = MutableStateFlow(false)
 
-    val uiState: StateFlow<SettingsUiState> = combine(
-        _logoutStatus,
-        _submittingLogs
-    ){ flows->
-        SettingsUiState(
-            logoutStatus = flows[0] as? Boolean,
-            isSubmittingLogs = flows[1] as Boolean
-        )
+    val uiState: StateFlow<SettingsUiState> = _submittingLogs.map { isSubmittingLogs ->
+        SettingsUiState(isSubmittingLogs = isSubmittingLogs)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
@@ -63,10 +54,7 @@ class SettingsViewModel(
 
     fun logout() {
         viewModelScope.launch {
-            // Execute the logout operation and capture the result
-            val result = appPreferences.logoutUser()
-            // Emit the result through the StateFlow
-            _logoutStatus.emit(result)
+            appPreferences.logoutUser()
         }
     }
 

@@ -95,9 +95,6 @@ fun ListenBrainzApp(
                     HomeScreen(
                         dashBoardViewModel = dashBoardViewModel,
                         settingsCallbacks = SettingsCallbacksToHomeScreen(
-                            onLoginRequest = {
-                                navigator.backStack.add(NavigationItem.OnboardingScreens.LoginScreen)
-                            },
                             onOnboardingRequest = {
                                 dashBoardViewModel.resetOnboardingCompleted()
                                 navigator.onboarding.restart()

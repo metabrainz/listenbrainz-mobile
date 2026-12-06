@@ -22,18 +22,10 @@ class SimilarListensPagingSource(
     }
     
     override suspend fun load(params: LoadParams<Long>): LoadResult<Long, FeedUiEventItem> {
-        
         val username = username()
-        if (username.isEmpty()) {
-            val error = ResponseError.Unauthorised(actualResponse = "Login to access feed.")
-            onError(error)
-            return LoadResult.Error(PagingLoadException(error))
-        }
-        
         val result = withContext(ioDispatcher) {
             feedRepository.getFeedSimilarListens(username = username, maxTs = params.key, count = params.loadSize)
         }
-        
         return when (result.status) {
             Resource.Status.SUCCESS -> {
                 

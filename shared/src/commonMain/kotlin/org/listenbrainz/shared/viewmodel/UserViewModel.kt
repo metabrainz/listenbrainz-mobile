@@ -150,15 +150,6 @@ class UserViewModel(
             }
         }
         .cachedIn(viewModelScope)
-    val loginStatusFlow: StateFlow<Int?> =
-        appPreferences
-            .getLoginStatusFlow()
-            .stateIn(
-                viewModelScope,
-                SharingStarted.Eagerly,
-                null
-            )
-
 
     private val listenStateFlow: MutableStateFlow<ListensTabUiState> =
         MutableStateFlow(ListensTabUiState(recentListens = recentListensPager))

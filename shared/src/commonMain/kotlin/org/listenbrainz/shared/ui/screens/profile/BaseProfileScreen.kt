@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -37,6 +38,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.valentinilk.shimmer.ShimmerBounds
+import com.valentinilk.shimmer.rememberShimmer
+import com.valentinilk.shimmer.shimmer
 import org.koin.compose.viewmodel.koinViewModel
 import kotlinx.coroutines.launch
 import org.listenbrainz.shared.ui.screens.profile.createdforyou.CreatedForYouScreen
@@ -74,6 +78,7 @@ fun BaseProfileScreen(
     val pagerState = rememberPagerState { ProfileScreenTab.entries.size }
 
     val scope = rememberCoroutineScope()
+    val shimmer = rememberShimmer(shimmerBounds = ShimmerBounds.View)
 
     Column {
         Row(
@@ -94,49 +99,69 @@ fun BaseProfileScreen(
 
             val nameChipBringIntoViewRequester = remember { BringIntoViewRequester() }
 
-            Box(
-                modifier = Modifier
-                    .bringIntoViewRequester(nameChipBringIntoViewRequester)
-                    .padding(ListenBrainzTheme.paddings.chipsHorizontal)
-                    .clip(shape = RoundedCornerShape(4.dp))
-                    .background(
-                        when (uiState.isSelf) {
-                            true -> lb_purple
-                            false -> lb_orange
-                        }
-                    )
-            ) {
-                Row(
-                    modifier = Modifier.padding(
-                        end = 8.dp, top = when (uiState.isSelf) {
-                            true -> 4.dp
-                            false -> 0.dp
-                        }, bottom = when (uiState.isSelf) {
-                            true -> 4.dp
-                            false -> 0.dp
-                        }
-                    ), verticalAlignment = Alignment.CenterVertically
+            val nameChipModifier = Modifier
+                .bringIntoViewRequester(nameChipBringIntoViewRequester)
+                .padding(ListenBrainzTheme.paddings.chipsHorizontal)
+                .clip(shape = RoundedCornerShape(4.dp))
+
+            val username = uiState.username
+            if (username == null) {
+                Box(
+                    modifier = nameChipModifier
+                        .size(
+                            width = 88.dp,
+                            height = 32.dp
+                        )
+                        .shimmer(shimmer)
+                        .background(Color.Gray.copy(alpha = 0.8f))
+                )
+            } else {
+                Box(
+                    modifier = nameChipModifier
+                        .background(
+                            when (uiState.isSelf) {
+                                true -> lb_purple
+                                false -> lb_orange
+                            }
+                        )
                 ) {
-                    if (!uiState.isSelf) {
-                        Box(
-                            modifier = Modifier
-                                .background(lb_purple)
-                                .padding(4.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.Home,
-                                contentDescription = "",
-                                tint = new_app_bg_light,
-                                modifier = Modifier.clickable(onClick = goToOwnProfile)
-                            )
+                    Row(
+                        modifier = Modifier.padding(
+                            end = 8.dp,
+                            top = when (uiState.isSelf) {
+                                true -> 4.dp
+                                false -> 0.dp
+                            },
+                            bottom = when (uiState.isSelf) {
+                                true -> 4.dp
+                                false -> 0.dp
+                            }
+                        ),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (!uiState.isSelf) {
+                            Box(
+                                modifier = Modifier
+                                    .background(lb_purple)
+                                    .padding(4.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Home,
+                                    contentDescription = "",
+                                    tint = new_app_bg_light,
+                                    modifier = Modifier.clickable(onClick = goToOwnProfile)
+                                )
+                            }
                         }
+                        Text(
+                            text = username,
+                            color = when (uiState.isSelf) {
+                                true -> Color.White
+                                false -> Color.Black
+                            },
+                            modifier = Modifier.padding(start = 8.dp)
+                        )
                     }
-                    Text(
-                        uiState.username.orEmpty(), color = when (uiState.isSelf) {
-                            true -> Color.White
-                            false -> Color.Black
-                        }, modifier = Modifier.padding(start = 8.dp)
-                    )
                 }
             }
 

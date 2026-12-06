@@ -6,8 +6,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavBackStack
@@ -37,8 +37,8 @@ fun App(
     decorations: @Composable (NavBackStack<NavKey>) -> Unit = {},
     dashBoardViewModel: DashBoardViewModel = koinViewModel()
 ) {
-    val onboardingState by dashBoardViewModel.onboardingState.collectAsState()
-    val startDestination = onboardingState?.startDestination() ?: return
+    val onboardingState = dashBoardViewModel.onboardingState.collectAsState().value ?: return
+    val startDestination = onboardingState.startDestination()
 
     val backStack = rememberNavBackStack(navigationSavedStateConfiguration, startDestination)
     val navigator = remember(backStack) {
@@ -51,6 +51,11 @@ fun App(
             )
         )
     }
+
+    RestartAtLoginOnLogout(
+        isUserLoggedIn = onboardingState.isUserLoggedIn,
+        onboarding = navigator.onboarding
+    )
 
     DisposableEffect(Unit) {
         dashBoardViewModel.connectToSpotify()
@@ -82,5 +87,17 @@ fun App(
                         slideOutHorizontally(targetOffsetX = { it })
             },
         )
+    }
+}
+
+@Composable
+private fun RestartAtLoginOnLogout(
+    isUserLoggedIn: Boolean,
+    onboarding: OnboardingNavigator,
+) {
+    LaunchedEffect(isUserLoggedIn) {
+        if (!isUserLoggedIn) {
+            onboarding.onLoggedOut()
+        }
     }
 }

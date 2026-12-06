@@ -56,6 +56,15 @@ class OnboardingNavigator(
         next(state().copy(isUserLoggedIn = true))
     }
 
+    fun onLoggedOut() {
+        if (NavigationItem.HomeScreen !in backStack)
+            return
+
+        val startDestination = state().startDestination()
+        backStack.add(startDestination)
+        backStack.removeAll { it != startDestination }
+    }
+
     fun onPermissionsGranted() {
         next(state().copy(isPermissionMissing = false))
         backStack.remove(OnboardingStep.PERMISSIONS.key)

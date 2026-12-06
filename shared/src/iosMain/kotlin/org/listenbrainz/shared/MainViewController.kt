@@ -62,9 +62,6 @@ fun MainViewController(): UIViewController {
                             dashBoardViewModel = dashBoardViewModel,
                             settingsCallbacks = SettingsCallbacksToHomeScreen(
                                 checkForUpdates = null,
-                                onLoginRequest = {
-                                    navigator.backStack.add(NavigationItem.OnboardingScreens.LoginScreen)
-                                },
                                 onOnboardingRequest = {
                                     dashBoardViewModel.resetOnboardingCompleted()
                                     navigator.onboarding.restart()

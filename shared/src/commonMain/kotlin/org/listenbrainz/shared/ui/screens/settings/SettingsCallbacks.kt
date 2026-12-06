@@ -5,7 +5,6 @@ import androidx.compose.runtime.Immutable
 @Immutable
 data class SettingsCallbacks(
     val onOnboardingRequest: ()-> Unit,
-    val onLoginRequest: ()-> Unit,
     val logout: () -> Unit,
     val getVersion: () -> String,
     val onDonateClick: () -> Unit,
@@ -18,6 +17,5 @@ data class SettingsCallbacks(
 @Immutable
 data class SettingsCallbacksToHomeScreen(
     val checkForUpdates: (suspend () -> Boolean)?,
-    val onLoginRequest: () -> Unit,
     val onOnboardingRequest: () -> Unit
 )

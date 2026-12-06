@@ -40,7 +40,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.koin.compose.viewmodel.koinViewModel
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.listenbrainz.shared.model.AppNavigationItem
 import org.listenbrainz.shared.model.UiMode
@@ -66,19 +65,12 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val uiMode by appPreferences.themePreference.getFlow()
         .collectAsState(initial = UiMode.FOLLOW_SYSTEM)
-    val isLoggedOut by remember {
-        appPreferences
-            .getLoginStatusFlow()
-            .map { it == Constants.Strings.STATUS_LOGGED_OUT }
-    }.collectAsState(initial = false)
 
     SettingsScreen(
         uiMode = uiMode,
         onUiModeChange = { scope.launch { appPreferences.themePreference.set(it) } },
-        isLoggedOut = isLoggedOut,
         callbacks = remember {
             SettingsCallbacks(
-                onLoginRequest = callbacks.onLoginRequest,
                 logout = viewModel::logout,
                 getVersion = viewModel::version,
                 onDonateClick = onDonateClick,
@@ -100,7 +92,6 @@ fun SettingsScreen(
 fun SettingsScreen(
     uiMode: UiMode,
     onUiModeChange: (UiMode) -> Unit,
-    isLoggedOut: Boolean,
     callbacks: SettingsCallbacks,
     topBarActions: TopBarActions,
     submitLogs: () -> Unit,
@@ -202,28 +193,19 @@ fun SettingsScreen(
 
             SettingsHeader(title = "Account settings")
 
-            if (!isLoggedOut) {
-                SettingsTextOption(
-                    modifier = Modifier.clickable { showLogoutDialog = true },
-                    title = "Logout"
-                )
+            SettingsTextOption(
+                modifier = Modifier.clickable { showLogoutDialog = true },
+                title = "Logout"
+            )
 
-                SettingsHyperlink(
-                    modifier = Modifier.clickable {
-                        uriHandler.openUri("https://musicbrainz.org/account/delete")
-                    },
-                    title = "Delete account",
-                    textColor = Color.Red,
-                    iconColor = Color.Red
-                )
-            } else {
-                SettingsTextOption(
-                    modifier = Modifier.clickable {
-                        callbacks.onLoginRequest()
-                    },
-                    title = "Login"
-                )
-            }
+            SettingsHyperlink(
+                modifier = Modifier.clickable {
+                    uriHandler.openUri("https://musicbrainz.org/account/delete")
+                },
+                title = "Delete account",
+                textColor = Color.Red,
+                iconColor = Color.Red
+            )
 
             HorizontalDivider()
 
@@ -359,11 +341,9 @@ fun SettingsScreenPreview() {
         SettingsScreen(
             uiMode = UiMode.FOLLOW_SYSTEM,
             onUiModeChange = {},
-            isLoggedOut = false,
             callbacks = SettingsCallbacks(
                 logout = {},
                 getVersion = { "1.0.0" },
-                onLoginRequest = {},
                 onOnboardingRequest = {},
                 onDonateClick = {},
                 checkForUpdates = suspend { false },
