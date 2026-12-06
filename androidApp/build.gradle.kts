@@ -21,7 +21,7 @@ android {
 
     val versionMap = mapOf(
         major to 2,
-        minor to 17,
+        minor to 18,
         patch to 0,
         build to 0
     )
