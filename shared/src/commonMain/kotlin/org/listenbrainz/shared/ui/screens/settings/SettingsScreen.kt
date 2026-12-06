@@ -251,7 +251,7 @@ fun SettingsScreen(
                     val originalString =
                         "Animations by Korhan Ulusoy, Jake Cowan, KidA Studio, puput Santoso , Charts by Patrick Michalik and Paul Roux on LottieFiles from lottiefiles.com\n\n" +
                                 "The complete resources with links can be found at\n" +
-                                "https://github.com/metabrainz/listenbrainz-android/blob/main/asset_attributions.md"
+                                "https://github.com/metabrainz/listenbrainz-mobile/blob/main/asset_attributions.md"
                     val startIndexGithub = originalString.indexOf("https://github.com")
                     val endIndexGithub = startIndexGithub + 82
                     append(originalString)
@@ -262,7 +262,7 @@ fun SettingsScreen(
                     )
                     addStringAnnotation(
                         tag = "URL",
-                        annotation = "https://github.com/metabrainz/listenbrainz-android/blob/main/asset_attributions.md",
+                        annotation = "https://github.com/metabrainz/listenbrainz-mobile/blob/main/asset_attributions.md",
                         start = startIndexGithub,
                         end = endIndexGithub
                     )
