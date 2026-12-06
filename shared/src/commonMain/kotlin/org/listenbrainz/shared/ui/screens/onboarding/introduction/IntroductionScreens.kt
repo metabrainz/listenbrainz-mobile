@@ -39,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBackIosNew
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Text
@@ -56,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.SpanStyle
@@ -317,19 +319,52 @@ private fun IndicatorComposable(
 
 @Composable
 fun OnboardingBackButton(modifier: Modifier = Modifier, onBackPress: (() -> Unit)? = null) {
-    val haptic = LocalHapticFeedback.current
     val backDispatcher = LocalNavigationEventDispatcherOwner.current?.navigationEventDispatcher
     val backInput = remember { DirectNavigationEventInput() }
     DisposableEffect(backDispatcher) {
         backDispatcher?.addInput(backInput)
         onDispose { backDispatcher?.removeInput(backInput) }
     }
+    OnboardingNavigationButton(
+        modifier = modifier,
+        imageVector = Icons.Rounded.ArrowBackIosNew,
+        contentDescription = "Back button",
+        onClick = {
+            if (onBackPress != null) {
+                onBackPress()
+            } else {
+                backInput.backCompleted()
+            }
+        }
+    )
+}
+
+@Composable
+fun OnboardingCloseButton(
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    OnboardingNavigationButton(
+        modifier = modifier,
+        imageVector = Icons.Rounded.Close,
+        contentDescription = "Close app",
+        onClick = onClose
+    )
+}
+
+@Composable
+private fun OnboardingNavigationButton(
+    imageVector: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptic = LocalHapticFeedback.current
     IconButton(
         modifier = modifier,
         onClick = {
             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-            if (onBackPress != null) onBackPress()
-            else backInput.backCompleted()
+            onClick()
         },
         colors = IconButtonDefaults.iconButtonColors(
             //Suitable with the background
@@ -338,7 +373,8 @@ fun OnboardingBackButton(modifier: Modifier = Modifier, onBackPress: (() -> Unit
     ) {
         Icon(
             modifier = Modifier.size(16.dp),
-            imageVector = Icons.Rounded.ArrowBackIosNew, contentDescription = "Back button",
+            imageVector = imageVector,
+            contentDescription = contentDescription,
             tint = lb_purple,
         )
     }

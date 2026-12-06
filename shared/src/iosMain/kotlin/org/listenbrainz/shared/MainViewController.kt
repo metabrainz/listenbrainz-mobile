@@ -43,7 +43,12 @@ fun MainViewController(): UIViewController {
                                 }
                             }
                         }
-                        LoginScreen(onLoginFinished = {})
+                        LoginScreen(
+                            canGoBack = navigator.backStack.size > 1,
+                            // iOS apps can't close themselves
+                            onClose = null,
+                            onLoginFinished = {}
+                        )
                     }
                     entry<NavigationItem.OnboardingScreens.PermissionScreen> {
                         PermissionScreen(

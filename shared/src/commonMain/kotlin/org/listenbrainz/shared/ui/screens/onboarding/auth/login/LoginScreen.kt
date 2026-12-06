@@ -58,6 +58,7 @@ import org.koin.compose.viewmodel.koinViewModel
 import org.listenbrainz.shared.ui.components.OnboardingYellowButton
 import org.listenbrainz.shared.ui.screens.onboarding.auth.AuthPasswordField
 import org.listenbrainz.shared.ui.screens.onboarding.introduction.OnboardingBackButton
+import org.listenbrainz.shared.ui.screens.onboarding.introduction.OnboardingCloseButton
 import org.listenbrainz.shared.ui.theme.ListenBrainzTheme
 import org.listenbrainz.shared.resources.ic_arrow_down
 import org.listenbrainz.shared.resources.ic_listenbrainz_logo_icon
@@ -65,8 +66,14 @@ import org.listenbrainz.shared.viewmodel.LoginViewModel
 
 private const val TOKEN_SETTINGS_URL = "https://listenbrainz.org/settings/"
 
+/**
+ * @param canGoBack False when login is the first screen, where a close button replaces back.
+ * @param onClose Null where the app can't close itself, which hides the close button.
+ */
 @Composable
 fun LoginScreen(
+    canGoBack: Boolean,
+    onClose: (() -> Unit)?,
     modifier: Modifier = Modifier,
     onLoginFinished: () -> Unit
 ) {
@@ -78,11 +85,20 @@ fun LoginScreen(
             onLoginFinished = onLoginFinished
         )
 
-        OnboardingBackButton(
-            modifier = Modifier
-                .statusBarsPadding()
-                .padding(top = 8.dp, start = 8.dp)
-        )
+        val navigationButtonModifier = Modifier
+            .statusBarsPadding()
+            .padding(
+                top = 8.dp,
+                start = 8.dp
+            )
+        if (canGoBack) {
+            OnboardingBackButton(modifier = navigationButtonModifier)
+        } else if (onClose != null) {
+            OnboardingCloseButton(
+                onClose = onClose,
+                modifier = navigationButtonModifier
+            )
+        }
     }
 }
 

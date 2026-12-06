@@ -68,9 +68,13 @@ fun ListenBrainzApp(
                                 }
                             }
                     }
-                    LoginScreen(onLoginFinished = {
-                        //Handled above in LaunchedEffect
-                    })
+                    LoginScreen(
+                        canGoBack = navigator.backStack.size > 1,
+                        onClose = activity::finish,
+                        onLoginFinished = {
+                            //Handled above in LaunchedEffect
+                        }
+                    )
                 }
                 entry<NavigationItem.OnboardingScreens.PermissionScreen> {
                     PermissionScreen(
