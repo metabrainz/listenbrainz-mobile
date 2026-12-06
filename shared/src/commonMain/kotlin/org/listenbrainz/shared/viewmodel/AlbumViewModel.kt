@@ -7,21 +7,45 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import org.listenbrainz.shared.repository.album.AlbumRepository
 import org.listenbrainz.shared.ui.screens.album.AlbumUiState
 import org.listenbrainz.shared.util.Utils
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import org.listenbrainz.shared.util.Resource
 
 class AlbumViewModel(
+    private val albumMbid: String,
     private val repository: AlbumRepository,
     private val ioDispatcher: CoroutineDispatcher
 ) : BaseViewModel<AlbumUiState, ResponseError, SnackbarMessage>() {
     private val albumUIStateFlow: MutableStateFlow<AlbumUiState> = MutableStateFlow(AlbumUiState())
 
-    suspend fun fetchAlbumData(albumMbid: String?) {
+    fun retry() {
+        viewModelScope.launch {
+            albumUIStateFlow.update {
+                it.copy(
+                    isLoading = true,
+                    error = null
+                )
+            }
+            fetchAlbumData()
+        }
+    }
+
+    private suspend fun fetchAlbumData() {
+        val albumResult = repository.fetchAlbum(albumMbid)
+        if (albumResult.status != Resource.Status.SUCCESS) {
+            albumUIStateFlow.value = AlbumUiState(
+                isLoading = false,
+                error = albumResult.error ?: ResponseError.Unknown()
+            )
+            return
+        }
+        val albumData = albumResult.data
         val albumInfo = repository.fetchAlbumInfo(albumMbid).data
-        val albumData =  repository.fetchAlbum(albumMbid).data
         val albumReviews = repository.fetchAlbumReviews(albumMbid).data
 
         val albumUiState = AlbumUiState(
@@ -45,14 +69,12 @@ class AlbumViewModel(
     override val uiState: StateFlow<AlbumUiState> = createUiStateFlow()
 
     override fun createUiStateFlow(): StateFlow<AlbumUiState> {
-        return combine(
-            albumUIStateFlow
-        ) {
-            it[0]
-        }.stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.Eagerly,
-            AlbumUiState()
-        )
+        return albumUIStateFlow
+            .onStart { fetchAlbumData() }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.Lazily,
+                initialValue = AlbumUiState()
+            )
     }
 }

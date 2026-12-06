@@ -39,7 +39,6 @@ import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -104,22 +103,22 @@ import org.jetbrains.compose.resources.DrawableResource
 import org.listenbrainz.shared.util.getLinkCardRes
 import org.listenbrainz.shared.util.IconKeys
 import kotlin.math.max
+import org.koin.core.parameter.parametersOf
+import org.listenbrainz.shared.ui.components.ErrorState
 
 @Composable
 fun ArtistScreen(
     artistMbid: String,
-    viewModel: ArtistViewModel = koinViewModel(),
+    viewModel: ArtistViewModel = koinViewModel { parametersOf(artistMbid) },
     socialViewModel: SocialViewModel = koinViewModel(),
     goToArtistPage: (String) -> Unit,
     goToUserPage: (String) -> Unit,
     goToAlbumPage: (String) -> Unit,
     topBarActions: TopBarActions
 ) {
-    LaunchedEffect(Unit) {
-        viewModel.fetchArtistData(artistMbid)
-    }
     val uiState by viewModel.uiState.collectAsState()
     ArtistScreen(
+        onRetry = viewModel::retry,
         artistMbid = artistMbid,
         uiState = uiState,
         goToArtistPage = goToArtistPage,
@@ -134,6 +133,7 @@ fun ArtistScreen(
 
 @Composable
 private fun ArtistScreen(
+    onRetry: () -> Unit,
     artistMbid: String,
     uiState: ArtistUIState,
     topBarActions: TopBarActions,
@@ -155,6 +155,11 @@ private fun ArtistScreen(
         ) { isLoading ->
             if (isLoading) {
                 LoadingAnimation()
+            } else if (uiState.error != null) {
+                ErrorState(
+                    error = uiState.error,
+                    onRetry = onRetry
+                )
             } else {
                 LazyColumn {
                     item {

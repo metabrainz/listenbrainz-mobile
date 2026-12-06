@@ -27,7 +27,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -58,19 +57,19 @@ import org.listenbrainz.shared.ui.theme.new_app_bg_light
 import org.listenbrainz.shared.util.LinkUtils.parseLinks
 import org.listenbrainz.shared.viewmodel.AlbumViewModel
 import org.listenbrainz.shared.viewmodel.SocialViewModel
+import org.koin.core.parameter.parametersOf
+import org.listenbrainz.shared.ui.components.ErrorState
 
 @Composable
 fun AlbumScreen(
     albumMbid: String,
-    viewModel: AlbumViewModel = koinViewModel(),
+    viewModel: AlbumViewModel = koinViewModel { parametersOf(albumMbid) },
     socialViewModel: SocialViewModel = koinViewModel(),
     topBarActions: TopBarActions
 ) {
-    LaunchedEffect(Unit) {
-        viewModel.fetchAlbumData(albumMbid)
-    }
     val uiState by viewModel.uiState.collectAsState()
     AlbumScreen(
+        onRetry = viewModel::retry,
         uiState = uiState,
         socialViewModel = socialViewModel,
         albumMbid = albumMbid,
@@ -82,6 +81,7 @@ fun AlbumScreen(
 
 @Composable
 private fun AlbumScreen(
+    onRetry: () -> Unit,
     uiState: AlbumUiState,
     socialViewModel: SocialViewModel,
     albumMbid: String,
@@ -103,6 +103,11 @@ private fun AlbumScreen(
         ) { isLoading ->
             if (isLoading) {
                 LoadingAnimation()
+            } else if (uiState.error != null) {
+                ErrorState(
+                    error = uiState.error,
+                    onRetry = onRetry
+                )
             } else {
                 LazyColumn {
                     item {

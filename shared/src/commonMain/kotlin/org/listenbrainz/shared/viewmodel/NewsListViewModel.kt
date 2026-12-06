@@ -1,45 +1,66 @@
 package org.listenbrainz.shared.viewmodel
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import org.listenbrainz.shared.model.BlogPost
+import kotlinx.coroutines.withContext
+import org.listenbrainz.shared.model.ResponseError
 import org.listenbrainz.shared.repository.blog.BlogRepository
+import org.listenbrainz.shared.ui.components.snackbar.SnackbarMessage
+import org.listenbrainz.shared.ui.screens.newsbrainz.NewsUiState
 import org.listenbrainz.shared.util.Resource
 
 class NewsListViewModel(
     private val repository: BlogRepository,
     private val ioDispatcher: CoroutineDispatcher
-) : ViewModel() {
-    var isLoading: Boolean  by mutableStateOf(true)
-    private val _blogPostsFlow = MutableStateFlow(emptyList<BlogPost>())
-    val blogPostsFlow = _blogPostsFlow.asStateFlow()
+) : BaseViewModel<NewsUiState, ResponseError, SnackbarMessage>() {
 
-    fun fetchBlogs() {
+    private val newsState = MutableStateFlow(NewsUiState())
+
+    override val uiState: StateFlow<NewsUiState> = createUiStateFlow()
+
+    override fun createUiStateFlow(): StateFlow<NewsUiState> =
+        newsState
+            .onStart { fetchBlogs() }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.Lazily,
+                initialValue = NewsUiState()
+            )
+
+    fun retry() {
         viewModelScope.launch {
-            val response = repository.fetchBlogs()
-            when (response.status) {
-                Resource.Status.SUCCESS -> {
-                    val responseBlogs = response.data!!
-                    // Updating blogs
-                    _blogPostsFlow.update { responseBlogs.posts }
-                    isLoading = false
-                }
+            newsState.update {
+                it.copy(
+                    isLoading = true,
+                    error = null
+                )
+            }
+            fetchBlogs()
+        }
+    }
 
-                Resource.Status.LOADING -> {
-                    isLoading = true
-                }
-
-                Resource.Status.FAILED -> {
-                    isLoading = false
-                }
+    private suspend fun fetchBlogs() {
+        val response = withContext(ioDispatcher) { repository.fetchBlogs() }
+        if (response.status == Resource.Status.SUCCESS) {
+            newsState.update {
+                it.copy(
+                    isLoading = false,
+                    posts = response.data?.posts ?: emptyList()
+                )
+            }
+        } else {
+            newsState.update {
+                it.copy(
+                    isLoading = false,
+                    error = response.error ?: ResponseError.Unknown()
+                )
             }
         }
     }

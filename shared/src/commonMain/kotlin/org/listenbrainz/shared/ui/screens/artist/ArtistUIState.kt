@@ -1,5 +1,7 @@
 package org.listenbrainz.shared.ui.screens.artist
 
+import org.listenbrainz.shared.model.ResponseError
+
 import org.listenbrainz.shared.model.artist.ArtistWikiExtract
 import org.listenbrainz.shared.model.artist.CBReview
 import org.listenbrainz.shared.model.artist.Listeners
@@ -13,6 +15,7 @@ import org.listenbrainz.shared.util.LinkCardData
 
 data class ArtistUIState(
     val isLoading: Boolean = true,
+    val error: ResponseError? = null,
     val name: String? = null,
     val coverArt: String? = null,
     val beginYear: Int? = null,

@@ -29,8 +29,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -46,6 +46,7 @@ import org.listenbrainz.shared.ui.theme.offWhite
 import org.listenbrainz.shared.ui.theme.onScreenUiModeIsDark
 import org.listenbrainz.shared.util.htmlToPlainText
 import org.listenbrainz.shared.viewmodel.NewsListViewModel
+import org.listenbrainz.shared.ui.components.ErrorState
 
 @Composable
 fun NewsBrainzScreen(
@@ -55,11 +56,7 @@ fun NewsBrainzScreen(
     onItemLongClicked: (BlogPost) -> Unit,
     onBack: () -> Unit
 ) {
-    val posts = viewModel.blogPostsFlow.collectAsState().value
-
-    LaunchedEffect(Unit){
-        viewModel.fetchBlogs()
-    }
+    val uiState by viewModel.uiState.collectAsState()
 
     Scaffold(
         modifier = modifier,
@@ -77,13 +74,22 @@ fun NewsBrainzScreen(
             )
         },
         content = {
-            LazyColumn(modifier = Modifier.padding(it)) {
-                items(posts) { post ->
-                    BlogCard(
-                        post = post,
-                        onClick = { onItemClicked(post) },
-                        onLongClick = { onItemLongClicked(post) }
-                    )
+            val error = uiState.error
+            if (error != null) {
+                ErrorState(
+                    modifier = Modifier.padding(it),
+                    error = error,
+                    onRetry = viewModel::retry
+                )
+            } else {
+                LazyColumn(modifier = Modifier.padding(it)) {
+                    items(uiState.posts) { post ->
+                        BlogCard(
+                            post = post,
+                            onClick = { onItemClicked(post) },
+                            onLongClick = { onItemLongClicked(post) }
+                        )
+                    }
                 }
             }
         }
@@ -91,7 +97,7 @@ fun NewsBrainzScreen(
 
     // Loading Animation
     AnimatedVisibility(
-        visible = viewModel.isLoading,
+        visible = uiState.isLoading,
         enter = fadeIn(initialAlpha = 0.4f),
         exit = fadeOut(animationSpec = tween(durationMillis = 250)),
         modifier = Modifier.fillMaxSize()

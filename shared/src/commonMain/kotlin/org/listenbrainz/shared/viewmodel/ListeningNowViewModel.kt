@@ -8,7 +8,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -23,6 +22,10 @@ import org.listenbrainz.shared.util.fetchBitmapFromUrl
 import org.listenbrainz.shared.util.getPaletteFromImage
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.onStart
 
 data class ListeningNowUIState(
     val song: Listen? = null,
@@ -41,20 +44,28 @@ class ListeningNowViewModel(
     private val logger: Log = Log
 ) : ViewModel() {
     private val _listeningNowUIState = MutableStateFlow(ListeningNowUIState())
-    val listeningNowUIState = _listeningNowUIState.asStateFlow()
+    val listeningNowUIState: StateFlow<ListeningNowUIState> = _listeningNowUIState
+        .onStart {
+            viewModelScope.launch(ioDispatcher) {
+                followListeningNow()
+            }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Lazily,
+            initialValue = ListeningNowUIState()
+        )
     var dismissJob: Job? = null
 
-    init {
-        viewModelScope.launch(ioDispatcher) {
-            appPreferences.username.getFlow().collectLatest { username ->
-                fetchListenFromAPI(username)
-                logger.d("Socket listening", "Listening for $username")
-                socketRepository
-                    .listen { username }
-                    .collectLatest { listen ->
-                        updateUIState(listen)
-                    }
-            }
+    private suspend fun followListeningNow() {
+        appPreferences.username.getFlow().collectLatest { username ->
+            fetchListenFromAPI(username)
+            logger.d("Socket listening", "Listening for $username")
+            socketRepository
+                .listen { username }
+                .collectLatest { listen ->
+                    updateUIState(listen)
+                }
         }
     }
 

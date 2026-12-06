@@ -24,8 +24,20 @@ val sharedViewModelModule = module {
     viewModel { SettingsViewModel(get(),get()) }
     viewModel { NewsListViewModel(get(),get(named(IO_DISPATCHER))) }
     viewModel { FeaturesViewModel(get()) }
-    viewModel { ArtistViewModel(get(),get(named(IO_DISPATCHER))) }
-    viewModel { AlbumViewModel(get(),get(named(IO_DISPATCHER))) }
+    viewModel { params ->
+        ArtistViewModel(
+            artistMbid = params.get(),
+            repository = get(),
+            ioDispatcher = get(named(IO_DISPATCHER))
+        )
+    }
+    viewModel { params ->
+        AlbumViewModel(
+            albumMbid = params.get(),
+            repository = get(),
+            ioDispatcher = get(named(IO_DISPATCHER))
+        )
+    }
     viewModel {
         ListenSubmissionSettingsViewModel(
             repository = get(),

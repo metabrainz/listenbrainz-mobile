@@ -1,5 +1,7 @@
 package org.listenbrainz.shared.ui.screens.album
 
+import org.listenbrainz.shared.model.ResponseError
+
 import org.listenbrainz.shared.model.album.ReleaseGroupData
 import org.listenbrainz.shared.model.album.Track
 import org.listenbrainz.shared.model.artist.Artist
@@ -9,6 +11,7 @@ import org.listenbrainz.shared.model.artist.Rels
 
 data class AlbumUiState(
     val isLoading: Boolean = true,
+    val error: ResponseError? = null,
     val name: String? = null,
     val coverArt: String? = null,
     val artists: List<Artist?> = listOf(),
