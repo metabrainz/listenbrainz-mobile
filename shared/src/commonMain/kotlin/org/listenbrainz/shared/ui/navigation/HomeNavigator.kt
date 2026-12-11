@@ -53,6 +53,13 @@ class HomeNavigator internal constructor(
         }
     }
 
+    fun closeSettings() {
+        val stack = currentStack
+        if (stack.lastOrNull() == NavigationItem.SettingsScreen) {
+            stack.removeAt(stack.lastIndex)
+        }
+    }
+
     /** Stays on the current tab when the start tab changes, rather than following it. */
     fun pinCurrentTab() {
         selectedTabRoute.value = currentTab.route
