@@ -47,8 +47,12 @@ class UserRepositoryImpl(
         rangeString: String,
         count: Int
     ): Resource<TopArtists> = parseResponse {
-        failIf(username.isNullOrEmpty()) { ResponseError.BadRequest() }
-        service.getTopArtistsOfUser(username, rangeString, count)
+        if (username.isNullOrEmpty()) {
+            service.getTopArtistGlobal(rangeString, count)
+        }else{
+            println("API CALL: USER ARTISTS")
+            service.getTopArtistsOfUser(username, rangeString, count)
+        }
     }
 
     override suspend fun getUserFeedback(username: String?, score: Int?): Resource<UserFeedback?> = parseResponse {
@@ -73,10 +77,14 @@ class UserRepositoryImpl(
         rangeString: String,
         count: Int
     ): Resource<TopAlbums> = parseResponse {
-        failIf(username.isNullOrEmpty()) { ResponseError.BadRequest() }
-        service.getTopAlbumsOfUser(username, rangeString)
-    }
+        if (username.isNullOrEmpty()) {
+            service.getTopAlbumGlobal(rangeString)
 
+
+        }else {
+            service.getTopAlbumsOfUser(username, rangeString)
+        }
+    }
     override suspend fun getTopSongs(username: String?, rangeString: String): Resource<TopSongs> = parseResponse {
         failIf(username.isNullOrEmpty()) { ResponseError.BadRequest() }
         service.getTopSongsOfUser(username, rangeString)

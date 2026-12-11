@@ -68,6 +68,11 @@ import com.valentinilk.shimmer.rememberShimmer
 import com.valentinilk.shimmer.shimmer
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.minus
+import kotlinx.datetime.todayIn
 import org.listenbrainz.shared.model.Metadata
 import org.listenbrainz.shared.model.TrackMetadata
 import org.listenbrainz.shared.model.user.Artist
@@ -78,6 +83,7 @@ import org.listenbrainz.shared.ui.components.ChipItem
 import org.listenbrainz.shared.ui.components.ListenCardSmallDefault
 import org.listenbrainz.shared.ui.components.SelectionChipBar
 import org.listenbrainz.shared.ui.screens.artist.formatNumber
+import org.listenbrainz.shared.ui.screens.feed.Date
 import org.listenbrainz.shared.ui.screens.profile.ProfileUiState
 import org.listenbrainz.shared.ui.screens.profile.StatsTabUIState
 import org.listenbrainz.shared.ui.screens.profile.listens.LoadMoreButton
@@ -87,6 +93,7 @@ import org.listenbrainz.shared.util.LaunchedEffectUnit
 import org.listenbrainz.shared.util.Spacer
 import org.listenbrainz.shared.util.Utils.getCoverArtUrl
 import org.listenbrainz.shared.viewmodel.UserViewModel
+import kotlin.time.Clock
 
 @Composable
 fun StatsScreen(
@@ -103,11 +110,11 @@ fun StatsScreen(
         fetchListeningActivity = { range, scope , refresh->
             viewModel.getListeningActivity(username, range, scope,refresh)
         },
-        fetchTopArtists = { user, refresh ->
-            viewModel.getUserTopArtists(user, refresh)
+        fetchTopArtists = { user,scope, refresh ->
+            viewModel.getUserTopArtists(scope,user, refresh)
         },
-        fetchTopAlbums = { user, refresh ->
-            viewModel.getUserTopAlbums(user, refresh)
+        fetchTopAlbums = { user,scope, refresh ->
+            viewModel.getUserTopAlbums(scope, user, refresh)
         },
         fetchTopSongs = { user, refresh ->
             viewModel.getUserTopSongs(user, refresh)
@@ -125,8 +132,8 @@ fun StatsScreen(
     username: String?,
     uiState: ProfileUiState,
     fetchListeningActivity: suspend (StatsRange, DataScope, Boolean) -> Unit,
-    fetchTopArtists: suspend (String?, Boolean) -> Unit,
-    fetchTopAlbums: suspend (String?, Boolean) -> Unit,
+    fetchTopArtists: suspend (String?,DataScope, Boolean) -> Unit,
+    fetchTopAlbums: suspend (String?,DataScope, Boolean) -> Unit,
     fetchTopSongs: suspend (String?, Boolean) -> Unit,
     playListen: (TrackMetadata) -> Unit,
     goToArtistPage: (String) -> Unit,
@@ -162,8 +169,8 @@ fun StatsScreen(
             scope.launch {
                 fetchListeningActivity(statsRangeState, dataScopeState,true)
                 when (currentTabSelection) {
-                    CategoryState.ARTISTS -> fetchTopArtists(username, true)
-                    CategoryState.ALBUMS -> fetchTopAlbums(username, true)
+                    CategoryState.ARTISTS -> fetchTopArtists(username,dataScopeState, true)
+                    CategoryState.ALBUMS -> fetchTopAlbums(username,dataScopeState, true)
                     CategoryState.SONGS -> fetchTopSongs(username, true)
                 }
             }
@@ -185,17 +192,22 @@ fun StatsScreen(
 
 // Fetch category data (artists/albums/songs) when tab selection changes
     LaunchedEffectUnit {
-        snapshotFlow { currentTabSelection }.collectLatest {
-            when (it) {
+        snapshotFlow { currentTabSelection to dataScopeState }.collectLatest{(tab, selectedScope) ->
+            when (tab) {
                 CategoryState.ARTISTS -> {
-                    if (uiState.statsTabUIState.topArtists == null) {
-                        fetchTopArtists(username, false)
+                    val cachedRange = uiState.statsTabUIState.topArtists?.keys?.count{ key->key.first == selectedScope
+                    } ?: 0
+                    if (cachedRange < StatsRange.entries.size) {
+                        fetchTopArtists(username,selectedScope, false)
                     }
                 }
 
                 CategoryState.ALBUMS -> {
-                    if (uiState.statsTabUIState.topAlbums == null) {
-                        fetchTopAlbums(username, false)
+                    val cachedRange = uiState.statsTabUIState.topAlbums?.keys?.count{ key->key.first == selectedScope
+                    } ?:0
+
+                    if (cachedRange < StatsRange.entries.size ) {
+                        fetchTopAlbums(username, selectedScope, false)
                     }
                 }
 
@@ -209,18 +221,18 @@ fun StatsScreen(
     }
 
     val topArtists = when (artistsCollapseState) {
-        true -> uiState.statsTabUIState.topArtists?.get(statsRangeState)?.payload?.artists?.take(5)
+        true -> uiState.statsTabUIState.topArtists?.get(dataScopeState to statsRangeState)?.payload?.artists?.take(5)
             ?: listOf()
 
-        false -> uiState.statsTabUIState.topArtists?.get(statsRangeState)?.payload?.artists
+        false -> uiState.statsTabUIState.topArtists?.get(dataScopeState to statsRangeState)?.payload?.artists
             ?: listOf()
     }
 
     val topAlbums = when (albumsCollapseState) {
-        true -> uiState.statsTabUIState.topAlbums?.get(statsRangeState)?.payload?.releases?.take(5)
+        true -> uiState.statsTabUIState.topAlbums?.get(dataScopeState to statsRangeState)?.payload?.releases?.take(5)
             ?: listOf()
 
-        false -> uiState.statsTabUIState.topAlbums?.get(statsRangeState)?.payload?.releases
+        false -> uiState.statsTabUIState.topAlbums?.get(dataScopeState to statsRangeState)?.payload?.releases
             ?: listOf()
     }
 
@@ -251,8 +263,8 @@ fun StatsScreen(
                 SelectionChipBar(
                     items = chipItems,
                     selectedItemId = statsRangeState.name,
-                    onItemSelected = { data ->
-                        statsRangeState = StatsRange.valueOf(data.id)
+                    onItemSelected = { data -> statsRangeState = StatsRange.valueOf(data.id)
+
                     }
                 )
             }
@@ -290,6 +302,7 @@ fun StatsScreen(
                             dataScopeState,
                             statsRangeState
                         )] ?: listOf()
+
 
 
                         if (isRefreshing) {
@@ -356,6 +369,37 @@ fun StatsScreen(
                                             )
                                         )
                                     )
+                                val legendLabel = getListeningActivityLabels(statsRangeState)
+                                legendLabel?.let{(firstLabel, secLabel)->
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth()
+                                            .padding(horizontal =16.dp ,vertical =8.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+
+                                    ){
+                                        Row( verticalAlignment = Alignment.CenterVertically){
+                                            Box(modifier = Modifier.size(10.dp)
+                                                .background(ListenBrainzTheme.colorScheme.lbSignature))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = firstLabel,
+                                                color = ListenBrainzTheme.colorScheme.text
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(20.dp))
+                                        Row( verticalAlignment = Alignment.CenterVertically){
+                                            Box(modifier = Modifier.size(10.dp)
+                                                .background(ListenBrainzTheme.colorScheme.lbSignatureInverse))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = secLabel,
+                                                color = ListenBrainzTheme.colorScheme.text
+                                            )
+                                        }
+                                    }
+
+                                }
 
                                 CartesianChartHost(
                                     modifier = Modifier
@@ -780,6 +824,43 @@ fun ListenCountChip(
         )
     }
 }
+private fun getListeningActivityLabels(range: StatsRange): Pair<String,String>?{
+    val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
+    fun monthLabel(date: LocalDate): String {
+        val month = date.month.name.lowercase().replaceFirstChar { it.uppercase() }
+        return "$month ${date.year}"
+    }
+    fun weekLabel(eDate: LocalDate): String{
+        val startDate= eDate.minus(6, DateTimeUnit.DAY)
+        fun format(date : LocalDate) :String{
+            val month =date.month.name.take(3).lowercase().replaceFirstChar { it.uppercase() }
+
+            return "${date.dayOfMonth} $month ${date.year}"
+        }
+        return "${format(startDate)} - ${format(eDate)}"
+
+
+    }
+    return when(range){
+        StatsRange.THIS_WEEK-> {
+            val currDay = today
+            val preDay = today.minus(7,DateTimeUnit.DAY)
+
+            weekLabel(currDay) to weekLabel(preDay)
+        }
+        StatsRange.THIS_MONTH-> monthLabel(today) to monthLabel(today.minus(1, DateTimeUnit.MONTH))
+        StatsRange.THIS_YEAR-> today.year.toString() to (today.year -1).toString()
+        StatsRange.LAST_WEEK ->{
+            val lastDay =today.minus(7,DateTimeUnit.DAY)
+            val sLastDay = today.minus(14, DateTimeUnit.DAY)
+            weekLabel(lastDay) to weekLabel(sLastDay)
+        }
+        StatsRange.LAST_MONTH ->monthLabel(today.minus(1, DateTimeUnit.MONTH)) to monthLabel(today.minus(2, DateTimeUnit.MONTH))
+        StatsRange.LAST_YEAR -> (today.year -1).toString() to (today.year -2).toString()
+        StatsRange.ALL_TIME -> null;
+    }
+
+}
 
 private fun valueFormatter(value: Int, statsRange: StatsRange): String {
     val label: String = when (statsRange) {
@@ -1005,13 +1086,13 @@ private fun StatsScreenPreview() {
         statsTabUIState = StatsTabUIState(
             isLoading = false,
             topArtists = mapOf(
-                StatsRange.THIS_WEEK to mockTopArtists,
-                StatsRange.THIS_MONTH to mockTopArtists,
-                StatsRange.THIS_YEAR to mockTopArtists,
-                StatsRange.LAST_WEEK to mockTopArtists,
-                StatsRange.LAST_MONTH to mockTopArtists,
-                StatsRange.LAST_YEAR to mockTopArtists,
-                StatsRange.ALL_TIME to mockTopArtists
+                (DataScope.USER to StatsRange.THIS_WEEK) to mockTopArtists,
+                (DataScope.USER to StatsRange.THIS_MONTH) to mockTopArtists,
+                (DataScope.USER to StatsRange.THIS_YEAR) to mockTopArtists,
+                (DataScope.USER to StatsRange.LAST_WEEK) to mockTopArtists,
+                (DataScope.USER to StatsRange.LAST_MONTH) to mockTopArtists,
+                (DataScope.USER to StatsRange.LAST_YEAR) to mockTopArtists,
+                (DataScope.USER to StatsRange.ALL_TIME) to mockTopArtists
             ),
             userListeningActivity = mapOf(
                 // User scope data
@@ -1046,8 +1127,8 @@ private fun StatsScreenPreview() {
             username = "test_user",
             uiState = mockUiState,
             fetchListeningActivity = { _, _ ,_-> },
-            fetchTopArtists = { _, _ -> },
-            fetchTopAlbums = { _, _ -> },
+            fetchTopArtists = { _,_, _ -> },
+            fetchTopAlbums = { _, _,_, -> },
             fetchTopSongs = { _, _ -> },
             playListen = {},
             goToArtistPage = {}

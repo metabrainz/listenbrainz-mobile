@@ -58,8 +58,8 @@ data class TasteTabUIState(
 data class StatsTabUIState(
     val isLoading: Boolean = true,
     val userListeningActivity: Map<Pair<DataScope, StatsRange>, List<ListeningActivity?>> = mapOf(),
-    val topArtists: Map<StatsRange, TopArtists?>? = null,
-    val topAlbums: Map<StatsRange, TopAlbums?>? = null,
+    val topArtists: Map<Pair<DataScope, StatsRange>, TopArtists?>? = null,
+    val topAlbums: Map<Pair<DataScope, StatsRange>, TopAlbums?>? = null,
     val topSongs: Map<StatsRange, TopSongs?>? = null,
 )
 

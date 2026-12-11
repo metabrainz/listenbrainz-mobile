@@ -30,6 +30,11 @@ interface UserService {
     @GET("stats/user/{user_name}/artists")
     suspend fun getTopArtistsOfUser(@Path("user_name") username: String, @Query("range") rangeString: String?, @Query("count") count: Int = 25): TopArtists
 
+    @GET("stats/sitewide/artists")
+    suspend fun getTopArtistGlobal(
+        @Query("range")rangeString : String?,
+        @Query("count") count: Int =25
+    ) : TopArtists
     @GET("feedback/user/{user_name}/get-feedback?metadata=true")
     suspend fun getUserFeedback(@Path("user_name") username: String, @Query("score") score: Int?): UserFeedback
 
@@ -42,6 +47,10 @@ interface UserService {
     @GET("stats/user/{user_name}/releases")
     suspend fun getTopAlbumsOfUser(@Path("user_name") username: String, @Query("range") rangeString: String?): TopAlbums
 
+    @GET("stats/sitewide/releases")
+    suspend fun getTopAlbumGlobal(
+        @Query("range")rangeString:String?
+    ): TopAlbums
     @GET("stats/user/{user_name}/recordings")
     suspend fun getTopSongsOfUser(@Path("user_name") username: String, @Query("range") rangeString: String?): TopSongs
 

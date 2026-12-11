@@ -352,115 +352,121 @@ class UserViewModel(
     }
 
     suspend fun getUserTopArtists(
+        scope: DataScope,
         inputUsername: String? = currentUser.value,
         refresh: Boolean = false
     ) {
-        if (!refresh && statsStateFlow.value.topArtists != null) {
+        if (!refresh && statsStateFlow.value.topArtists?.keys?.count{ it.first == scope } == StatsRange.entries.size) {
             return
         }
+
 
         statsStateFlow.value = statsStateFlow.value.copy(
             isLoading = true
         )
 
+        val userName = if(scope == DataScope.USER) inputUsername else null
+
         val userTopArtistsThisWeek = userRepository.getTopArtists(
-            inputUsername,
+            userName,
             rangeString = StatsRange.THIS_WEEK.apiIdenfier
         ).data
         val userTopArtistsThisMonth = userRepository.getTopArtists(
-            inputUsername,
+            userName,
             rangeString = StatsRange.THIS_MONTH.apiIdenfier
         ).data
         val userTopArtistsThisYear = userRepository.getTopArtists(
-            inputUsername,
+            userName,
             rangeString = StatsRange.THIS_YEAR.apiIdenfier
         ).data
         val userTopArtistsLastWeek = userRepository.getTopArtists(
-            inputUsername,
+            userName,
             rangeString = StatsRange.LAST_WEEK.apiIdenfier
         ).data
         val userTopArtistsLastMonth = userRepository.getTopArtists(
-            inputUsername,
+            userName,
             rangeString = StatsRange.LAST_MONTH.apiIdenfier
         ).data
         val userTopArtistsLastYear = userRepository.getTopArtists(
-            inputUsername,
+            userName,
             rangeString = StatsRange.LAST_YEAR.apiIdenfier
         ).data
         val userTopArtistsAllTime = userRepository.getTopArtists(
-            inputUsername,
+            userName,
             rangeString = StatsRange.ALL_TIME.apiIdenfier
         ).data
 
         val topArtists = mapOf(
-            StatsRange.THIS_WEEK to userTopArtistsThisWeek,
-            StatsRange.THIS_MONTH to userTopArtistsThisMonth,
-            StatsRange.THIS_YEAR to userTopArtistsThisYear,
-            StatsRange.LAST_WEEK to userTopArtistsLastWeek,
-            StatsRange.LAST_MONTH to userTopArtistsLastMonth,
-            StatsRange.LAST_YEAR to userTopArtistsLastYear,
-            StatsRange.ALL_TIME to userTopArtistsAllTime
+            (scope to StatsRange.THIS_WEEK) to userTopArtistsThisWeek,
+            (scope to StatsRange.THIS_MONTH) to userTopArtistsThisMonth,
+            (scope to StatsRange.THIS_YEAR) to userTopArtistsThisYear,
+            (scope to StatsRange.LAST_WEEK) to userTopArtistsLastWeek,
+            (scope to StatsRange.LAST_MONTH) to userTopArtistsLastMonth,
+            (scope to StatsRange.LAST_YEAR) to userTopArtistsLastYear,
+            (scope to StatsRange.ALL_TIME) to userTopArtistsAllTime
         )
 
         statsStateFlow.value = statsStateFlow.value.copy(
-            topArtists = topArtists,
+            topArtists = statsStateFlow.value.topArtists.orEmpty()+  topArtists,
             isLoading = false
         )
     }
 
     suspend fun getUserTopAlbums(
+        scope: DataScope,
         inputUsername: String? = currentUser.value,
         refresh: Boolean = false
     ) {
-        if (!refresh && statsStateFlow.value.topAlbums != null) {
+        if (!refresh && statsStateFlow.value.topAlbums?.keys?.count{ it.first == scope } == StatsRange.entries.size) {
             return
         }
 
         statsStateFlow.value = statsStateFlow.value.copy(
             isLoading = true
         )
+        val userName = if(scope == DataScope.USER) inputUsername else null
 
         val userTopAlbumsThisWeek = userRepository.getTopAlbums(
-            inputUsername,
+            userName,
             rangeString = StatsRange.THIS_WEEK.apiIdenfier
         ).data
         val userTopAlbumsThisMonth = userRepository.getTopAlbums(
-            inputUsername,
+            userName,
             rangeString = StatsRange.THIS_MONTH.apiIdenfier
         ).data
         val userTopAlbumsThisYear = userRepository.getTopAlbums(
-            inputUsername,
+            userName,
             rangeString = StatsRange.THIS_YEAR.apiIdenfier
         ).data
         val userTopAlbumsLastWeek = userRepository.getTopAlbums(
-            inputUsername,
+            userName,
             rangeString = StatsRange.LAST_WEEK.apiIdenfier
         ).data
         val userTopAlbumsLastMonth = userRepository.getTopAlbums(
-            inputUsername,
+            userName,
             rangeString = StatsRange.LAST_MONTH.apiIdenfier
         ).data
         val userTopAlbumsLastYear = userRepository.getTopAlbums(
-            inputUsername,
+            userName,
             rangeString = StatsRange.LAST_YEAR.apiIdenfier
         ).data
         val userTopAlbumsAllTime = userRepository.getTopAlbums(
-            inputUsername,
+            userName,
             rangeString = StatsRange.ALL_TIME.apiIdenfier
         ).data
 
         val topAlbums = mapOf(
-            StatsRange.THIS_WEEK to userTopAlbumsThisWeek,
-            StatsRange.THIS_MONTH to userTopAlbumsThisMonth,
-            StatsRange.THIS_YEAR to userTopAlbumsThisYear,
-            StatsRange.LAST_WEEK to userTopAlbumsLastWeek,
-            StatsRange.LAST_MONTH to userTopAlbumsLastMonth,
-            StatsRange.LAST_YEAR to userTopAlbumsLastYear,
-            StatsRange.ALL_TIME to userTopAlbumsAllTime
+            (scope to StatsRange.THIS_WEEK) to userTopAlbumsThisWeek,
+            (scope to StatsRange.THIS_MONTH) to userTopAlbumsThisMonth,
+            (scope to StatsRange.THIS_YEAR) to userTopAlbumsThisYear,
+            (scope to StatsRange.LAST_WEEK) to userTopAlbumsLastWeek,
+            (scope to StatsRange.LAST_MONTH) to userTopAlbumsLastMonth,
+            (scope to StatsRange.LAST_YEAR) to userTopAlbumsLastYear,
+            (scope to StatsRange.ALL_TIME) to userTopAlbumsAllTime
         )
 
         statsStateFlow.value = statsStateFlow.value.copy(
-            topAlbums = topAlbums,
+            topAlbums = statsStateFlow.value.topAlbums.orEmpty() + topAlbums,
             isLoading = false
         )
     }

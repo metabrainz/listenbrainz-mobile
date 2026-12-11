@@ -166,4 +166,5 @@ dependencies {
     // Chucker
     debugImplementation(libs.chucker)
     releaseImplementation(libs.chucker.noop)
+    ksp(libs.kmpworker.ksp)
 }
