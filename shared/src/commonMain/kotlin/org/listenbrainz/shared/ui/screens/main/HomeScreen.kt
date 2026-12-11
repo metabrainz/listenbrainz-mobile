@@ -71,7 +71,7 @@ fun HomeScreen(
     val navigator = rememberHomeNavigator(startTab = navOrder?.firstOrNull() ?: AppNavigationItem.Feed)
 
     val topBarActions = TopBarActions(
-        popBackStackInSettingsScreen = navigator::pop,
+        popBackStackInSettingsScreen = navigator::closeSettings,
         navigateToSettingsScreen = {
             navigator.navigate(NavigationItem.SettingsScreen)
         },
