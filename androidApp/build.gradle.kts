@@ -21,7 +21,7 @@ android {
 
     val versionMap = mapOf(
         major to 2,
-        minor to 16,
+        minor to 18,
         patch to 0,
         build to 0
     )
@@ -166,5 +166,4 @@ dependencies {
     // Chucker
     debugImplementation(libs.chucker)
     releaseImplementation(libs.chucker.noop)
-    ksp(libs.kmpworker.ksp)
 }
