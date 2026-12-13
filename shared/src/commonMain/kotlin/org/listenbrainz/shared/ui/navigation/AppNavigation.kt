@@ -50,7 +50,11 @@ fun AppNavigation(
     val dashboardUiState by dashBoardViewModel.uiState.collectAsStateWithLifecycle()
 
     fun goToUserProfile(username: String) {
-        navigator.navigate(NavigationItem.ProfileScreen(username))
+        if (isLoggedInUser(username, dashboardUiState.username)) {
+            navigator.showOwnProfile(dashboardUiState.username)
+        } else {
+            navigator.navigate(NavigationItem.ProfileScreen(username))
+        }
     }
 
     fun goToOwnProfile() {
@@ -179,3 +183,7 @@ fun AppNavigation(
 
 private fun fadeTransition(): ContentTransform =
     fadeIn(tween(200)) togetherWith fadeOut(tween(200))
+
+// Same rule as the server's LOWER(); equals(ignoreCase) would also match look-alikes like ı/i.
+fun isLoggedInUser(username: String, loggedInUsername: String?): Boolean =
+    !loggedInUsername.isNullOrEmpty() && username.lowercase() == loggedInUsername.lowercase()
