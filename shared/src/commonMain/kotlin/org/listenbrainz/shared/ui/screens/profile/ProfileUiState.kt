@@ -29,6 +29,7 @@ data class ProfileUiState(
     val username: String? = null,
     val loggedInUser: String? = null,
     val isSelf: Boolean = false,
+    val userNotFound: Boolean = false,
 )
 
 interface ProfileTabUiState {
