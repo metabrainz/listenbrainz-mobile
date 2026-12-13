@@ -89,6 +89,7 @@ class UserViewModel(
         appPreferences.username.getFlow()
     }
     private val userSession = MutableStateFlow<ProfileUserSession?>(null)
+    private val notFoundUsername = MutableStateFlow<String?>(null)
 
     //Semaphore to limit the number of concurrent cover art fetches
     private val coverArtSemaphore = Semaphore(2)
@@ -292,6 +293,12 @@ class UserViewModel(
 
         val listenCountResult = userRepository.fetchUserListenCount(username)
         if (listenCountResult.status == Resource.Status.FAILED) {
+            // The listen count is the first call for every profile, so its 404 means the user doesn't exist.
+            if (listenCountResult.error is ResponseError.DoesNotExist) {
+                notFoundUsername.value = username
+                listenStateFlow.update { it.copy(isLoading = false, error = listenCountResult.error) }
+                return
+            }
             val tabError = reportLoadFailure(
                 error = listenCountResult.error,
                 hasDataOnScreen = hadContent
@@ -304,6 +311,7 @@ class UserViewModel(
             }
             return
         }
+        notFoundUsername.compareAndSet(username, null)
         val listenCount = listenCountResult.data?.payload?.count
         val currentUsername = appPreferences.username.get()
         val isSelf = username == currentUsername
@@ -715,11 +723,13 @@ class UserViewModel(
         return combine(
             loggedInUser,
             userSession,
-        ) { loggedInUser, session ->
+            notFoundUsername,
+        ) { loggedInUser, session, notFound ->
             ProfileUiState(
                 username = session?.username,
                 loggedInUser = loggedInUser,
                 isSelf = session != null && session.username == loggedInUser,
+                userNotFound = session != null && session.username == notFound,
             )
         }.stateIn(
             viewModelScope,
