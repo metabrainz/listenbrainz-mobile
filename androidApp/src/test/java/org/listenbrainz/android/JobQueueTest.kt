@@ -1,12 +1,19 @@
 package org.listenbrainz.android
 
+import co.touchlab.kermit.Logger
+import co.touchlab.kermit.StaticConfig
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.junit.AfterClass
+import org.junit.BeforeClass
 import org.junit.runner.RunWith
+import org.koin.core.context.startKoin
+import org.koin.core.context.stopKoin
+import org.koin.dsl.module
 import org.listenbrainz.shared.util.JobQueue
 import org.listenbrainz.shared.util.Log
 import org.mockito.Mock
@@ -124,5 +131,22 @@ class JobQueueTest: BaseUnitTest() {
         jobQueue.removePosts(69)
         delay(1000)
         list shouldBe emptyList()
+    }
+
+    companion object {
+        // Mocking Log initialises Log.Companion, which resolves its Logger from Koin.
+        @BeforeClass
+        @JvmStatic
+        fun startTestKoin() {
+            startKoin {
+                modules(module { single { Logger(StaticConfig(logWriterList = emptyList())) } })
+            }
+        }
+
+        @AfterClass
+        @JvmStatic
+        fun stopTestKoin() {
+            stopKoin()
+        }
     }
 }
