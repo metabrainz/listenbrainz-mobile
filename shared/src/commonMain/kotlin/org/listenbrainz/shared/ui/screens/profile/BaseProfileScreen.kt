@@ -44,6 +44,7 @@ import com.valentinilk.shimmer.rememberShimmer
 import com.valentinilk.shimmer.shimmer
 import org.koin.compose.viewmodel.koinViewModel
 import kotlinx.coroutines.launch
+import org.listenbrainz.shared.ui.components.EmptyState
 import org.listenbrainz.shared.ui.navigation.LocalScrollToTopRequest
 import org.listenbrainz.shared.ui.navigation.ScrollToTopHandler
 import org.listenbrainz.shared.ui.navigation.ScrollToTopRequest
@@ -74,6 +75,16 @@ fun BaseProfileScreen(
     playbackViewModel.RegisterSnackbars()
 
     val uiState by viewModel.uiState.collectAsState()
+
+    if (uiState.userNotFound) {
+        EmptyState(
+            title = "User not found",
+            message = "There's no ListenBrainz user called \"${uiState.username.orEmpty()}\".",
+            modifier = Modifier.fillMaxSize(),
+        )
+        return
+    }
+
     val pagerState = rememberPagerState { ProfileScreenTab.entries.size }
 
     val scope = rememberCoroutineScope()
