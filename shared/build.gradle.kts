@@ -222,11 +222,8 @@ kotlin {
                         )
                     )
                 )
-                if (project.findProperty("buildkonfig.flavor") == "release") {
-                    implementation(libs.chucker.noop)
-                } else {
-                    implementation(libs.chucker)
-                }
+                // The app picks the real or no-op Chucker per build type.
+                compileOnly(libs.chucker)
                 implementation(libs.androidx.paging.runtime)
                 implementation(libs.androidx.startup.runtime)
                 implementation(libs.androidx.activity.compose)
