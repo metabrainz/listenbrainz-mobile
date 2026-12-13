@@ -23,7 +23,7 @@ class MemoryBoundedPager<Cursor : Any, Value : Any>(
 
     private val history = PageHistory<Cursor>()
     private val sourceFactory = InvalidatingPagingSourceFactory { createSource(history) }
-    private val pager = Pager(
+    private val pager = Pager<Int, Value>(
         config = PagingConfig(
             pageSize = pageSize,
             enablePlaceholders = true,
@@ -31,7 +31,7 @@ class MemoryBoundedPager<Cursor : Any, Value : Any>(
             // Saves a request per page skipped on a long fling.
             jumpThreshold = pageSize * 3
         ),
-        pagingSourceFactory = sourceFactory
+        pagingSourceFactory = { sourceFactory() }
     )
 
     val pagingData: Flow<PagingData<Value>> = channelFlow {
