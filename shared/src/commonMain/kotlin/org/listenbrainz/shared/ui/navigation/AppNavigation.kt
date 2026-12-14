@@ -126,12 +126,12 @@ fun AppNavigation(
                 topBarActions = topAppBarActions
             )
         }
-        entry<NavigationItem.SearchScreen> {
+        entry<NavigationItem.SearchScreen> { key ->
             Box(
                 modifier = Modifier.fillMaxSize()
             ) {
                 BaseSearchScreen(
-                    deactivate = navigator::pop,
+                    deactivate = { navigator.pop(key) },
                     goToUserPage = ::goToUserProfile,
                     goToPlaylist = ::goToPlaylist,
                     goToArtist = ::goToArtistPage,

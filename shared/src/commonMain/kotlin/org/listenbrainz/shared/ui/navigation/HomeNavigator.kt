@@ -53,6 +53,14 @@ class HomeNavigator internal constructor(
         }
     }
 
+    /** Ignore dismissals from a screen that is already leaving. */
+    fun pop(key: NavKey) {
+        val stack = currentStack
+        if (stack.size > 1 && stack.lastOrNull() == key) {
+            stack.removeAt(stack.lastIndex)
+        }
+    }
+
     /** Stays on the current tab when the start tab changes, rather than following it. */
     fun pinCurrentTab() {
         selectedTabRoute.value = currentTab.route
@@ -65,9 +73,7 @@ class HomeNavigator internal constructor(
             if (stack.size == 1) return true
             stack.popAbove(0)
         } else {
-            if (currentStack.lastOrNull() == NavigationItem.SettingsScreen) {
-                currentStack.removeAt(currentStack.lastIndex)
-            }
+            pop(NavigationItem.SettingsScreen)
             selectedTabRoute.value = tab.route
         }
         return false
