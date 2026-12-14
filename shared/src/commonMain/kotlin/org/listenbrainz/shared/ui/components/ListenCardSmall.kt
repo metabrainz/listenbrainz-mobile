@@ -97,7 +97,7 @@ fun ListenCardSmall(
     color: Color = if (isPlaying) {
         ListenBrainzTheme.colorScheme.level2
     } else {
-        ListenBrainzTheme.colorScheme.level1
+        ListenBrainzTheme.colorScheme.listenCard
     },
     onClick: () -> Unit,
 ) {
@@ -209,7 +209,7 @@ fun ListenCardSmall(
     color: Color = if (isPlaying) {
         ListenBrainzTheme.colorScheme.level2
     } else {
-        ListenBrainzTheme.colorScheme.level1
+        ListenBrainzTheme.colorScheme.listenCard
     },
     titleColor: Color = ListenBrainzTheme.colorScheme.listenText,
     subtitleColor: Color = titleColor.copy(alpha = 0.7f),
@@ -245,7 +245,7 @@ fun ListenCardSmallDefault(
     trailingContent: @Composable ((modifier: Modifier) -> Unit)? = null,
     blurbContent: @Composable (ColumnScope.(modifier: Modifier) -> Unit)? = null,
     preCoverArtContent: @Composable ((modifier: Modifier) -> Unit)? = null,
-    color: Color = ListenBrainzTheme.colorScheme.level1,
+    color: Color = ListenBrainzTheme.colorScheme.listenCard,
     titleColor: Color = ListenBrainzTheme.colorScheme.listenText,
     subtitleColor: Color = titleColor.copy(alpha = 0.7f),
     onRemoveFromPlaylist: (() -> Unit)? = null,

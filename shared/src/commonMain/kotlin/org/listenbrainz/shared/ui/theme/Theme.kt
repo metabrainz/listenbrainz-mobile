@@ -61,6 +61,7 @@ data class ColorScheme(
     val dialogNegativeButtonText: Color = Color.White,
     val text: Color,
     val listenText: Color,
+    val listenCard: Color,
     /** Used for stars.*/
     val golden: Color,
     val hint: Color,
@@ -124,6 +125,7 @@ private val colorSchemeDark = ColorScheme(
     chipSelected = Color.Black,
     text = Color.White,
     listenText = Color.White,
+    listenCard = app_bg_secondary_dark,
     hint = Color(0xFF8C8C8C),
     gradientBrush = frontLayerDarkGradientsBrush,
     placeHolderColor = Color(0xFF1E1E1E),
@@ -163,6 +165,7 @@ private val colorSchemeLight = ColorScheme(
     chipSelected = Color(0xFFB6B6B6),
     text = Color.Black,
     listenText = lb_purple,
+    listenCard = app_bg_day,
     hint = Color(0xFF707070),
     gradientBrush = frontLayerLightGradientsBrush,
     placeHolderColor = Color(0xFFEBEBEB),
