@@ -77,8 +77,8 @@ data class StatsTabUIState(
     val selectedDataScope: DataScope = DataScope.USER,
     val selectedCategory: CategoryState = CategoryState.ARTISTS,
     val listeningActivity: Map<Pair<DataScope, StatsRange>, Resource<UserListeningActivity?>> = emptyMap(),
-    val topArtists: Map<StatsRange, Resource<TopArtists?>> = emptyMap(),
-    val topAlbums: Map<StatsRange, Resource<TopAlbums?>> = emptyMap(),
+    val topArtists: Map<Pair<DataScope, StatsRange>, Resource<TopArtists?>> = emptyMap(),
+    val topAlbums: Map<Pair<DataScope, StatsRange>, Resource<TopAlbums?>> = emptyMap(),
     val topSongs: Map<StatsRange, Resource<TopSongs?>> = emptyMap(),
 ) : ProfileTabUiState {
     // Failures stay on their sections so the selectors are always there to pick another range.
@@ -90,8 +90,8 @@ data class StatsTabUIState(
 
     val selectedTopItems: Resource<*>?
         get() = when (selectedCategory) {
-            CategoryState.ARTISTS -> topArtists[selectedRange]
-            CategoryState.ALBUMS -> topAlbums[selectedRange]
+            CategoryState.ARTISTS -> topArtists[selectedDataScope to selectedRange]
+            CategoryState.ALBUMS -> topAlbums[selectedDataScope to selectedRange]
             CategoryState.SONGS -> topSongs[selectedRange]
         }
 
@@ -102,10 +102,10 @@ data class StatsTabUIState(
     fun retainingSelectedStats(): StatsTabUIState = copy(
         listeningActivity = listeningActivity.filterKeys { it == selectedDataScope to selectedRange },
         topArtists = topArtists.filterKeys {
-            selectedCategory == CategoryState.ARTISTS && it == selectedRange
+            selectedCategory == CategoryState.ARTISTS && it == (selectedDataScope to selectedRange)
         },
         topAlbums = topAlbums.filterKeys {
-            selectedCategory == CategoryState.ALBUMS && it == selectedRange
+            selectedCategory == CategoryState.ALBUMS && it == (selectedDataScope to selectedRange)
         },
         topSongs = topSongs.filterKeys {
             selectedCategory == CategoryState.SONGS && it == selectedRange
