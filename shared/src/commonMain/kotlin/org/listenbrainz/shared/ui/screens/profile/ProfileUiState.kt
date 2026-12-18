@@ -79,7 +79,7 @@ data class StatsTabUIState(
     val listeningActivity: Map<Pair<DataScope, StatsRange>, Resource<UserListeningActivity?>> = emptyMap(),
     val topArtists: Map<StatsRange, Resource<TopArtists?>> = emptyMap(),
     val topAlbums: Map<StatsRange, Resource<TopAlbums?>> = emptyMap(),
-    val topSongs: Map<StatsRange, Resource<TopSongs?>> = emptyMap(),
+    val topSongs: Map<Pair<DataScope, StatsRange>, Resource<TopSongs?>> = emptyMap(),
 ) : ProfileTabUiState {
     // Failures stay on their sections so the selectors are always there to pick another range.
     override val error: ResponseError?
@@ -92,7 +92,7 @@ data class StatsTabUIState(
         get() = when (selectedCategory) {
             CategoryState.ARTISTS -> topArtists[selectedRange]
             CategoryState.ALBUMS -> topAlbums[selectedRange]
-            CategoryState.SONGS -> topSongs[selectedRange]
+            CategoryState.SONGS -> topSongs[selectedDataScope to selectedRange]
         }
 
     val isRefreshing: Boolean
@@ -108,7 +108,7 @@ data class StatsTabUIState(
             selectedCategory == CategoryState.ALBUMS && it == selectedRange
         },
         topSongs = topSongs.filterKeys {
-            selectedCategory == CategoryState.SONGS && it == selectedRange
+            selectedCategory == CategoryState.SONGS && it == (selectedDataScope to selectedRange)
         },
     )
 }

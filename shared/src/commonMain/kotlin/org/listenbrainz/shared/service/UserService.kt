@@ -45,6 +45,9 @@ interface UserService {
     @GET("stats/user/{user_name}/recordings")
     suspend fun getTopSongsOfUser(@Path("user_name") username: String, @Query("range") rangeString: String?): TopSongs
 
+    @GET("stats/sitewide/recordings")
+    suspend fun getTopSongsGlobally(@Query("range") rangeString: String?): TopSongs
+
     @GET("user/{user_name}/playlists/createdfor")
     suspend fun getCreatedForYouPlaylists(@Path("user_name") username: String): UserPlaylistPayload
 
