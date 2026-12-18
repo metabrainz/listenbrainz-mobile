@@ -50,7 +50,6 @@ class UserRepositoryImpl(
         if (username.isNullOrEmpty()) {
             service.getTopArtistGlobal(rangeString, count)
         }else{
-            println("API CALL: USER ARTISTS")
             service.getTopArtistsOfUser(username, rangeString, count)
         }
     }
