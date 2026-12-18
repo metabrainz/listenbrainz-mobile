@@ -412,7 +412,8 @@ class UserViewModel(
                 fetchTopItems(
                     username = username,
                     category = state.selectedCategory,
-                    range = state.selectedRange
+                    range = state.selectedRange,
+                    dataScope = state.selectedDataScope
                 )
             }
         }
@@ -432,7 +433,8 @@ class UserViewModel(
             fetchTopItems(
                 username = username,
                 category = state.selectedCategory,
-                range = state.selectedRange
+                range = state.selectedRange,
+                dataScope = state.selectedDataScope,
             )
         }
     }
@@ -476,6 +478,7 @@ class UserViewModel(
         username: String,
         category: CategoryState,
         range: StatsRange,
+        dataScope: DataScope,
     ): Resource<*> = when (category) {
         CategoryState.ARTISTS -> fetchStatsSection(
             key = range,
@@ -500,12 +503,12 @@ class UserViewModel(
         }
 
         CategoryState.SONGS -> fetchStatsSection(
-            key = range,
+            key = dataScope to  range,
             section = { it.topSongs },
             withSection = { copy(topSongs = it) },
         ) {
             userRepository.getTopSongs(
-                username = username,
+                username = username.takeIf {dataScope==DataScope.USER },
                 rangeString = range.apiIdenfier
             )
         }
