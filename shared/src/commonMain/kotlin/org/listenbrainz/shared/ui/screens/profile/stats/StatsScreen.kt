@@ -84,7 +84,13 @@ import org.listenbrainz.shared.util.Utils.getCoverArtUrl
 import org.listenbrainz.shared.viewmodel.PlaybackViewModel
 import org.listenbrainz.shared.viewmodel.UserViewModel
 import androidx.compose.foundation.lazy.rememberLazyListState
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.minus
+import kotlinx.datetime.todayIn
 import org.listenbrainz.shared.ui.navigation.ScrollToTopHandler
+import kotlin.time.Clock
 
 private const val TOP_ITEMS_COLLAPSED_COUNT = 5
 private const val NO_STATS_FOR_PERIOD = "There are no statistics available for this period."
@@ -358,14 +364,54 @@ private fun ListeningActivitySection(
                 title = "No listening activity",
                 message = NO_STATS_FOR_PERIOD
             )
-        } else {
-            ListeningActivityChart(
-                activity = activity,
-                range = range
-            )
-        }
+        }  else {
+            val legendLabel = getListeningActivityLabels(range)
+
+            legendLabel?.let { (firstLabel, secLabel) ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .background(ListenBrainzTheme.colorScheme.lbSignature)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = firstLabel,
+                            color = ListenBrainzTheme.colorScheme.text
+                        )
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .background(ListenBrainzTheme.colorScheme.lbSignatureInverse)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = secLabel,
+                            color = ListenBrainzTheme.colorScheme.text
+                        )
+                    }
+                }
+            }
+        ListeningActivityChart(
+            activity = activity,
+            range = range
+        )
+
+
     }
-}
+    }
+    }
+
 
 @Composable
 private fun ListeningActivityChart(
@@ -459,6 +505,43 @@ private fun chartSplitIndex(range: StatsRange): Int = when (range) {
     StatsRange.THIS_YEAR -> 12
     StatsRange.ALL_TIME -> 0
 }
+private fun getListeningActivityLabels(range: StatsRange): Pair<String,String>?{
+    val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
+    fun monthLabel(date: LocalDate): String {
+        val month = date.month.name.lowercase().replaceFirstChar { it.uppercase() }
+        return "$month ${date.year}"
+    }
+    fun weekLabel(eDate: LocalDate): String{
+        val startDate= eDate.minus(6, DateTimeUnit.DAY)
+        fun format(date : LocalDate) :String{
+            val month =date.month.name.take(3).lowercase().replaceFirstChar { it.uppercase() }
+
+            return "${date.dayOfMonth} $month ${date.year}"
+        }
+        return "${format(startDate)} - ${format(eDate)}"
+
+
+    }
+    return when(range){
+        StatsRange.THIS_WEEK-> {
+            val currDay = today
+            val preDay = today.minus(7,DateTimeUnit.DAY)
+
+            weekLabel(currDay) to weekLabel(preDay)
+        }
+        StatsRange.THIS_MONTH-> monthLabel(today) to monthLabel(today.minus(1, DateTimeUnit.MONTH))
+        StatsRange.THIS_YEAR-> today.year.toString() to (today.year -1).toString()
+        StatsRange.LAST_WEEK ->{
+            val lastDay =today.minus(7,DateTimeUnit.DAY)
+            val sLastDay = today.minus(14, DateTimeUnit.DAY)
+            weekLabel(lastDay) to weekLabel(sLastDay)
+        }
+        StatsRange.LAST_MONTH ->monthLabel(today.minus(1, DateTimeUnit.MONTH)) to monthLabel(today.minus(2, DateTimeUnit.MONTH))
+        StatsRange.LAST_YEAR -> (today.year -1).toString() to (today.year -2).toString()
+        StatsRange.ALL_TIME -> null;
+    }
+
+}
 
 @Composable
 private fun TopItemsSection(
@@ -484,7 +567,7 @@ private fun TopItemsSection(
 
     when (uiState.selectedCategory) {
         CategoryState.ARTISTS -> StatsSection(
-            resource = uiState.topArtists[uiState.selectedRange],
+            resource = uiState.topArtists[uiState.selectedDataScope to uiState.selectedRange],
             errorTitle = "Couldn't load top artists",
             onRetry = onRetry,
             loading = loading
@@ -506,7 +589,7 @@ private fun TopItemsSection(
         }
 
         CategoryState.ALBUMS -> StatsSection(
-            resource = uiState.topAlbums[uiState.selectedRange],
+            resource = uiState.topAlbums[uiState.selectedDataScope to uiState.selectedRange],
             errorTitle = "Couldn't load top albums",
             onRetry = onRetry,
             loading = loading
