@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.ClickableText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -30,11 +29,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.tooling.preview.AndroidUiModes.UI_MODE_NIGHT_YES
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -247,40 +248,33 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val annotatedStringAttributions: AnnotatedString = buildAnnotatedString {
-                    val originalString =
+                val attributionsUrl =
+                    "https://github.com/metabrainz/listenbrainz-mobile/blob/main/asset_attributions.md"
+                val annotatedStringAttributions = buildAnnotatedString {
+                    append(
                         "Animations by Korhan Ulusoy, Jake Cowan, KidA Studio, puput Santoso , Charts by Patrick Michalik and Paul Roux on LottieFiles from lottiefiles.com\n\n" +
-                                "The complete resources with links can be found at\n" +
-                                "https://github.com/metabrainz/listenbrainz-mobile/blob/main/asset_attributions.md"
-                    val startIndexGithub = originalString.indexOf("https://github.com")
-                    val endIndexGithub = startIndexGithub + 82
-                    append(originalString)
-                    addStyle(
-                        style = SpanStyle(
-                            textDecoration = TextDecoration.Underline
-                        ), start = startIndexGithub, end = endIndexGithub
+                            "The complete resources with links can be found at\n"
                     )
-                    addStringAnnotation(
-                        tag = "URL",
-                        annotation = "https://github.com/metabrainz/listenbrainz-mobile/blob/main/asset_attributions.md",
-                        start = startIndexGithub,
-                        end = endIndexGithub
-                    )
+                    withLink(
+                        link = LinkAnnotation.Url(
+                            url = attributionsUrl,
+                            styles = TextLinkStyles(
+                                style = SpanStyle(
+                                    textDecoration = TextDecoration.Underline
+                                )
+                            )
+                        )
+                    ) {
+                        append(attributionsUrl)
+                    }
                 }
 
-                ClickableText(
+                Text(
                     text = annotatedStringAttributions,
                     style = TextStyle(
                         color = Color(0xFF949494),
                         fontSize = 12.sp
-                    ),
-                    onClick = { offset ->
-                        annotatedStringAttributions
-                            .getStringAnnotations("URL", offset, offset)
-                            .firstOrNull()?.let { stringAnnotation ->
-                                uriHandler.openUri(stringAnnotation.item)
-                            }
-                    }
+                    )
                 )
             }
 
