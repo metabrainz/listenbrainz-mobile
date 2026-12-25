@@ -1,5 +1,7 @@
 package org.listenbrainz.shared.model.feed
-
+import org.listenbrainz.shared.ui.screens.feed.events.ThanksFeedLayout
+import org.listenbrainz.shared.util.Resource
+import org.listenbrainz.shared.model.feed.FeedEventType.THANKS
 import androidx.compose.runtime.Composable
 import org.listenbrainz.shared.ui.screens.feed.events.FollowFeedLayout
 import org.listenbrainz.shared.ui.screens.feed.events.ListenFeedLayout
@@ -40,6 +42,7 @@ fun FeedEventContent(
     onReview: () -> Unit,
     onPin: () -> Unit,
     onClick: () -> Unit,
+    getOriginalFeedEvent: suspend (Int) -> Resource<FeedData>,
     goToUserPage: (String) -> Unit,
     goToArtistPage: (String) -> Unit,
 ){
@@ -144,6 +147,14 @@ fun FeedEventContent(
             goToUserPage = goToUserPage,
             goToArtistPage = goToArtistPage
         )
+        THANKS -> ThanksFeedLayout(
+            event = event,
+            parentUser = parentUser,
+            isHidden = isHidden,
+            onDeleteOrHide = onDeleteOrHide,
+            goToUserPage = goToUserPage,
+            getOriginalFeedEvent = getOriginalFeedEvent
+)
         UNKNOWN -> UnknownFeedLayout(event = event)
     }
 }

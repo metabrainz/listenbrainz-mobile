@@ -13,6 +13,19 @@ import org.listenbrainz.shared.util.Utils.parseResponse
 class FeedRepositoryImpl(
     private val service: FeedServiceKtor
 ) : FeedRepository {
+    override suspend fun getFeedEvent(
+        username: String?,
+        eventId: Int
+    ): Resource<FeedData> = parseResponse {
+        failIf(username.isNullOrEmpty()) {
+            ResponseError.AuthHeaderNotFound()
+        }
+
+        service.getFeedEvent(
+            username = username,
+            eventId = eventId
+        )
+    }
     
     override suspend fun getFeedEvents(
         username: String?,

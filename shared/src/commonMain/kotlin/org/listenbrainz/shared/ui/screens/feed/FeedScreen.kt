@@ -153,6 +153,7 @@ fun FeedScreen(
                 onPlay = { event ->
                     event.metadata.trackMetadata?.let(playbackViewModel::playListen)
                 },
+                getOriginalFeedEvent = viewModel::getOriginalFeedEvent,
                 goToUserPage = goToUserPage,
                 goToArtistPage = goToArtistPage
             )
@@ -262,6 +263,7 @@ fun FeedScreen(
                         onPlay = callbacks.onPlay,
                         goToUserPage = callbacks.goToUserPage,
                         goToArtistPage = callbacks.goToArtistPage,
+                        getOriginalFeedEvent = callbacks.getOriginalFeedEvent,
                         shimmerInstance = shimmerInstance
                     )
 
@@ -419,6 +421,7 @@ private fun MyFeed(
     onPlay: (FeedEvent) -> Unit,
     goToUserPage: (String) -> Unit,
     goToArtistPage: (String) -> Unit,
+    getOriginalFeedEvent: suspend (Int) -> org.listenbrainz.shared.util.Resource<org.listenbrainz.shared.model.feed.FeedData>,
     shimmerInstance: Shimmer,
     uriHandler: UriHandler = LocalUriHandler.current
 ) {
@@ -445,6 +448,7 @@ private fun MyFeed(
                     exit = shrinkVertically()
                 ) {
                     FeedEventContent(
+                        getOriginalFeedEvent = getOriginalFeedEvent,
                         type = eventType,
                         event = event,
                         parentUser = parentUser,
@@ -1024,20 +1028,20 @@ private fun FeedScreenPreview() {
                         ))
                 })
             ),
-            callbacks = FeedCallbacks(
-                onDeleteOrHide = { _, _, _ -> },
-                onRecommend = {},
-                onPersonallyRecommend = { _, _, _ -> },
-                onReview = { _, _, _, _, _ -> },
-                onPin = { _, _ -> },
-                isCritiqueBrainzLinked = { true },
-                onRefresh = { null },
-                onPlay = {},
-                goToUserPage = {},
-                goToArtistPage = {}
-            ),
-            topBarActions = TopBarActions()
-        )
+           callbacks = FeedCallbacks(
+           onDeleteOrHide = { _, _, _ -> },
+           onRecommend = {},
+           onPersonallyRecommend = { _, _, _ -> },
+           onReview = { _, _, _, _, _ -> },
+           onPin = { _, _ -> },
+           isCritiqueBrainzLinked = { true },
+           onRefresh = { null },
+           onPlay = {},
+           goToUserPage = {},
+           goToArtistPage = {},
+           getOriginalFeedEvent = { _ -> TODO() }
+),
+topBarActions = TopBarActions()        )
     }
 
 }
