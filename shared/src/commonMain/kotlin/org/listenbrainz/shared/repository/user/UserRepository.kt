@@ -23,6 +23,7 @@ interface UserRepository {
     suspend fun getUserListeningActivity(username: String?, rangeString: String = "all_time"): Resource<UserListeningActivity?>
     suspend fun getGlobalListeningActivity(rangeString: String = "all_time"): Resource<UserListeningActivity?>
     suspend fun getTopAlbums(username: String?, rangeString: String = "all_time" ,count: Int = 25): Resource<TopAlbums>
-    suspend fun getTopSongs(username: String?, rangeString: String = "all_time"): Resource<TopSongs>
+    suspend fun getTopSongsOfUser(username: String, rangeString: String = "all_time"): Resource<TopSongs>
+    suspend fun getTopSongsGlobally(rangeString: String = "all_time"): Resource<TopSongs>
     suspend fun getCreatedForYouPlaylists(username: String?): Resource<UserPlaylistPayload>
 }

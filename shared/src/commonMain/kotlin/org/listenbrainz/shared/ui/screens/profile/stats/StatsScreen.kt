@@ -533,7 +533,10 @@ private fun TopItemsSection(
         }
 
         CategoryState.SONGS -> StatsSection(
-            resource = uiState.topSongs[uiState.selectedDataScope to uiState.selectedRange],
+            resource = when(uiState.selectedDataScope){
+                DataScope.USER -> uiState.userTopSongs[uiState.selectedRange]
+                DataScope.GLOBAL -> uiState.globalTopSongs[uiState.selectedRange]
+            },
             errorTitle = "Couldn't load top songs",
             onRetry = onRetry,
             loading = loading

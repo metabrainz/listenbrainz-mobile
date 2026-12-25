@@ -55,6 +55,7 @@ import org.listenbrainz.shared.ui.screens.profile.stats.CategoryState
 import org.listenbrainz.shared.ui.screens.profile.stats.DataScope
 import org.listenbrainz.shared.ui.screens.profile.stats.StatsRange
 import org.listenbrainz.shared.model.user.Artist
+import org.listenbrainz.shared.model.user.TopSongs
 import org.listenbrainz.shared.model.user.UserListeningActivity
 import org.listenbrainz.shared.util.Resource
 import org.listenbrainz.shared.util.LowMemorySignal
@@ -502,17 +503,33 @@ class UserViewModel(
             )
         }
 
-        CategoryState.SONGS -> fetchStatsSection(
-            key = dataScope to  range,
-            section = { it.topSongs },
-            withSection = { copy(topSongs = it) },
-        ) {
-            userRepository.getTopSongs(
-                username = username.takeIf {dataScope==DataScope.USER },
-                rangeString = range.apiIdenfier
-            )
+        CategoryState.SONGS ->
+            when(dataScope){
+                DataScope.USER->fetchStatsSection(
+                    key = range,
+                    section = { it.userTopSongs },
+                    withSection = { copy(userTopSongs = it) },
+                    ){ if(username.isEmpty()){
+                        ResponseError.BadRequest().asResource<TopSongs>()
+                    }else{
+                        userRepository.getTopSongsOfUser(
+                            username = username,
+                            rangeString = range.apiIdenfier
+                        )
+                    }
+                }
+                DataScope.GLOBAL -> fetchStatsSection(
+                    key = range,
+                    section = { it.globalTopSongs },
+                    withSection = { copy(globalTopSongs = it) },
+                ){
+                    userRepository.getTopSongsGlobally(
+                        rangeString = range.apiIdenfier
+                    )
+                }
+            }
         }
-    }
+
 
     private suspend fun <K, T> fetchStatsSection(
         key: K,

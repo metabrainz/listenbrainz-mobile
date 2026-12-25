@@ -77,13 +77,20 @@ class UserRepositoryImpl(
         service.getTopAlbumsOfUser(username, rangeString)
     }
 
-    override suspend fun getTopSongs(username: String?, rangeString: String): Resource<TopSongs> = parseResponse {
-        if (username.isNullOrEmpty()) {
-            service.getTopSongsGlobally(rangeString)
-        }else{
-            service.getTopSongsOfUser(username, rangeString)
-        }
+    override suspend fun getTopSongsOfUser(
+        username: String,
+        rangeString: String
+    ): Resource<TopSongs> = parseResponse {
+        failIf(username.isEmpty()) { ResponseError.BadRequest() }
+        service.getTopSongsOfUser(username, rangeString)
+
     }
+    override suspend fun getTopSongsGlobally(
+        rangeString: String
+    ): Resource<TopSongs> = parseResponse {
+        service.getTopSongsGlobally(rangeString)
+    }
+
 
     override suspend fun getCreatedForYouPlaylists(username: String?): Resource<UserPlaylistPayload> {
         return parseResponse {
