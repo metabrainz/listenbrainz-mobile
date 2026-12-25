@@ -130,6 +130,13 @@ class FeedViewModel(
             ioDispatcher = ioDispatcher,
             history = history
         )
+        suspend fun getOriginalFeedEvent(eventId: Int) =
+        withContext(ioDispatcher) {
+            feedRepository.getFeedEvent(
+                username = appPreferences.username.get(),
+                eventId = eventId
+            )
+        }
 
     suspend fun refreshMyFeed(): ResponseError? = myFeedPaging.refresh()
 

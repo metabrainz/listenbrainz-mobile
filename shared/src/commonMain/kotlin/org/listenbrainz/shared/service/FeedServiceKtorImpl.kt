@@ -16,6 +16,14 @@ import org.listenbrainz.shared.model.feed.FeedEventVisibilityData
 class FeedServiceKtorImpl(
     private val httpClient: HttpClient
 ) : FeedServiceKtor {
+    override suspend fun getFeedEvent(
+        username: String,
+        eventId: Int
+    ): FeedData {
+        return httpClient.get(
+            "user/$username/feed/events/$eventId"
+        ).body()
+    }
 
     override suspend fun getFeedEvents(
         username: String,

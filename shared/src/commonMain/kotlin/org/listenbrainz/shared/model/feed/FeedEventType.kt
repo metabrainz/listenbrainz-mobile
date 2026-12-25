@@ -86,6 +86,11 @@ enum class FeedEventType (
         type = "critiquebrainz_review",
         icon = Res.drawable.feed_review,
     ),
+    THANKS(
+        type = "thanks",
+        icon = Res.drawable.feed_love,
+        isPlayable = false,
+    ),
     
     /** In case a new event is added in future that had not been published to the app. */
     UNKNOWN(
@@ -307,6 +312,13 @@ enum class FeedEventType (
                     }
                 }
             }
+                        THANKS -> {
+                buildAnnotatedString {
+                    withStyle(normalStyle) {
+                        append("thanked ${feedEvent.metadata.thankeeUsername ?: "a user"}.")
+                    }
+                }
+            }
             else -> return emptyString
         }
         
@@ -352,6 +364,7 @@ enum class FeedEventType (
                 FOLLOW.type -> FOLLOW
                 NOTIFICATION.type -> NOTIFICATION
                 REVIEW.type -> REVIEW
+                THANKS.type -> THANKS
                 else -> UNKNOWN
             }
         

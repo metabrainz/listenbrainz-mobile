@@ -6,6 +6,14 @@ import kotlinx.serialization.json.JsonElement
 
 @Serializable
 data class Metadata(
+    @SerialName("original_event_id")
+    val originalEventId: Int? = null,
+    @SerialName("original_event_type")
+    val originalEventType: String? = null,
+    @SerialName("thanker_username")
+    val thankerUsername: String? = null,
+    @SerialName("thankee_username")
+    val thankeeUsername: String? = null,
     @SerialName("blurb_content")
     val blurbContent: String? = null,
     @SerialName("created")

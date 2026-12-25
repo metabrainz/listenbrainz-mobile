@@ -8,6 +8,11 @@ import org.listenbrainz.shared.util.Resource
 
 interface FeedRepository {
 
+    suspend fun getFeedEvent(
+        username: String?,
+        eventId: Int
+    ): Resource<FeedData>
+
     suspend fun getFeedEvents(
         username: String?,
         maxTs: Long? = null,

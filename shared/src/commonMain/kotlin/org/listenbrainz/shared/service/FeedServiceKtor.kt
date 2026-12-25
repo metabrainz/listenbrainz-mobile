@@ -6,6 +6,10 @@ import org.listenbrainz.shared.model.feed.FeedEventDeletionData
 import org.listenbrainz.shared.model.feed.FeedEventVisibilityData
 
 interface FeedServiceKtor {
+     suspend fun getFeedEvent(
+        username: String,
+        eventId: Int
+    ): FeedData
 
     suspend fun getFeedEvents(
         username: String,
