@@ -2,8 +2,7 @@ package org.listenbrainz.shared.util
 
 import co.touchlab.kermit.Logger
 import co.touchlab.kermit.Severity
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.get
+import org.koin.mp.KoinPlatformTools
 
 interface Log {
 
@@ -19,9 +18,11 @@ interface Log {
 
     fun log(severity: Severity, message: String, tag: String, throwable: Throwable?)
 
-    companion object : Log, KoinComponent {
+    companion object : Log {
 
-        private val logger: Logger = get()
+        // Resolved lazily: Android can instantiate services referencing Log before Koin starts.
+        private val logger: Logger
+            get() = KoinPlatformTools.defaultContext().getOrNull()?.getOrNull<Logger>() ?: Logger
 
         override fun e(message: Any?, tag: String?, throwable: Throwable?) {
             val logTag = tag ?: "ListenBrainz"
