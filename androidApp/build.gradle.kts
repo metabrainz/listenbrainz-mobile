@@ -157,6 +157,7 @@ dependencies {
 
     // Testing - Kotlin Test
     testImplementation(libs.kotlin.test)
+    testImplementation(libs.kermit)
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.androidx.arch.core.testing)
