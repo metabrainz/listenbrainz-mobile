@@ -509,7 +509,7 @@ class UserViewModel(
                     key = range,
                     section = { it.userTopSongs },
                     withSection = { copy(userTopSongs = it) },
-                    ){ if(username.isEmpty()){
+                    ){ if(username.isNullOrEmpty()){
                         ResponseError.BadRequest().asResource<TopSongs>()
                     }else{
                         userRepository.getTopSongsOfUser(
